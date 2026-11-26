@@ -47,6 +47,9 @@ on Linux, and one repo moving between two machines, could show.
 - `checkctl doctor` has a `sandbox` row: with Claude Code's sandbox on (Linux and macOS), a
   sandboxed command cannot write the record root beside the repo, and the row prints the
   `sandbox.filesystem.allowWrite` line that fixes it.
+- Windows: `obsctl seal` no longer crashes when a late event joins a day already sealed.
+  Segments are sealed read-only, and Windows refuses to replace a read-only file (POSIX
+  allows it); found by this round's tests on CI's windows-latest.
 - Smaller: `tilde()` no longer turns `/home/ann2/x` into `~2/x` when the home is `/home/ann`; the console's startup line
   reaches `console.log`; cloud-sync detection knows Nextcloud, ownCloud, pCloud, MEGAsync,
   Insync and GNOME's Google Drive mount.

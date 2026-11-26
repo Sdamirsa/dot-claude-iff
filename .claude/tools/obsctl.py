@@ -392,6 +392,11 @@ def _seal_date(date: str, events: list, allowlist: set, compact: bool, paths: di
     # DIRECTORY, not on the target file - so a prior chmod 0444 on seg_path does not block
     # re-sealing here; no need to unlock it first.
     existing = _lib.read_jsonl(seg_path)
+    if os.name == "nt" and seg_path.exists():
+        # The POSIX rule above does not hold on Windows: replacing a file that carries the
+        # read-only attribute fails with "Access is denied", so a late event for an already
+        # sealed day crashed the seal there. Clear the attribute; the chmod below restores it.
+        os.chmod(seg_path, 0o644)
     _lib.atomic_write_text(
         seg_path,
         "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in existing + new_segment))

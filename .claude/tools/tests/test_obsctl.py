@@ -11,6 +11,7 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import os
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -112,6 +113,22 @@ class SealIdempotentTest(FixtureCase):
         rc, _ = run(["seal"])
         self.assertEqual(rc, 0)
         self.assertEqual(len(_lib.read_jsonl(seg_path)), first_count)
+
+    def test_a_late_event_merges_into_a_sealed_read_only_segment(self):
+        """Segments are sealed 0444. On Windows, replacing a read-only file is "Access is
+        denied", so a late event for an already sealed day crashed the seal there."""
+        import stat
+        date = yesterday()
+        self.spool_event(session="s1", _obs_ts=f"{date}T08:00:00Z",
+                         hook_event_name="SessionStart", session_id="early")
+        self.assertEqual(run(["seal"])[0], 0)
+        seg_path = self.record / "segments" / f"{date}.jsonl"
+        self.assertFalse(os.stat(seg_path).st_mode & stat.S_IWRITE, "sealed read-only")
+        self.spool_event(session="s2", _obs_ts=f"{date}T23:00:00Z",
+                         hook_event_name="Stop", session_id="late")
+        self.assertEqual(run(["seal"])[0], 0)
+        self.assertEqual(len(_lib.read_jsonl(seg_path)), 2)
+        self.assertFalse(os.stat(seg_path).st_mode & stat.S_IWRITE, "read-only again")
 
 
 class RawPreservedRetentionTest(FixtureCase):
@@ -559,7 +576,9 @@ class TwoMachinesTest(FixtureCase):
         self.seal_one(d2, "win-2")
         self.legacy_anchor_from(self.record_a)
         self.assertEqual(obsctl._verify_real_anchor_counts()[:3], (True, False, 0))
-        (self.record_a / "segments" / f"{d1}.jsonl").unlink()
+        gone = self.record_a / "segments" / f"{d1}.jsonl"
+        gone.chmod(0o644)  # sealed 0444; Windows refuses to delete a read-only file
+        gone.unlink()
         self.assertFalse(obsctl._verify_real_anchor_counts()[0],
                          "a segment deleted from the record that wrote the chain still FAILS")
 
