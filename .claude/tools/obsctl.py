@@ -214,7 +214,12 @@ def cmd_ingest(args) -> int:
         if not root.is_dir():
             continue
         for d in sorted(root.iterdir()):
-            if not d.is_dir() or not d.name.startswith(slugs):
+            # This project's own folder and its worktrees' (.claude/worktrees/<x> sits as
+            # <slug>--claude-worktrees-<x>), never a sibling whose name merely starts the same:
+            # a bare prefix read /GIT/app-v2's transcripts (tokens AND verbatim copies) into
+            # /GIT/app's record.
+            if not d.is_dir() or not any(d.name == s or d.name.startswith(s + "--claude-worktrees-")
+                                         for s in slugs):
                 continue
             # rglob, NOT a top-level glob: subagent transcripts live nested under
             # <session-id>/subagents/agent-*.jsonl - in the source system 502 of 515
@@ -482,9 +487,35 @@ def _compute_cost(by_model: dict, prices: dict) -> dict:
 
 
 def cmd_rollup(args) -> int:
-    date = getattr(args, "date", None) or _lib.today()
+    """segments -> .claude-iff/obs/rollups/<date>.json, for every date this record has a
+    sealed segment for (or the one --date). seal only ever seals days before today, so the
+    old default (today alone) rolled up a segment that could not exist yet: every ritual
+    wrote a zero rollup and sealed days were never rolled up at all. A file is rewritten
+    only when its content changes, so rolling every date up again costs no churn."""
     paths = _lib.record_paths()
-    events = _lib.read_jsonl(paths["segments"] / f"{date}.jsonl")
+    seg_dir = paths["segments"]
+    local_hashes = _segment_hashes(paths)
+    target = getattr(args, "date", None)
+    dates = [target] if target else sorted(local_hashes)
+    if not dates:
+        print("dates_rolled=0 (this record has no sealed segment yet)")
+        _lib.print_verdict("OBS", True)
+        return 0
+    anchor = _lib.read_json(_lib.iff_dir() / "obs" / "anchor.json", None)
+    chain = anchor.get("chain") if isinstance(anchor, dict) else None
+    legacy_mine = _legacy_chain_is_mine(chain or [], local_hashes)
+    written = 0
+    for date in dates:
+        written += _rollup_one(date, seg_dir, legacy_mine)
+    if not target:
+        print(f"dates_rolled={len(dates)} written={written} unchanged={len(dates) - written}")
+    _lib.print_verdict("OBS", True)
+    return 0
+
+
+def _rollup_one(date: str, seg_dir: Path, legacy_mine: bool) -> int:
+    """Roll up one date into its committed file; 1 when the file was (re)written."""
+    events = _lib.read_jsonl(seg_dir / f"{date}.jsonl")
     prices = (_lib.load_config("model-prices", {}) or {}).get("per_million_tokens", {}) or {}
 
     by_event: dict[str, int] = {}
@@ -511,18 +542,18 @@ def cmd_rollup(args) -> int:
                     bucket[cls] += v
                     tokens_total[cls] += v
 
-    # The record is per machine (RECORD_ROOT never syncs), so one repo worked from two machines
-    # seals two segments for one date. The committed rollup keeps each machine's part under
-    # "machines" and its top-level fields are their sum: every reader keeps reading the
+    # The record is per machine (RECORD_ROOT never syncs), so one repo worked from two
+    # machines seals two segments for one date. The committed rollup keeps each record's part
+    # under "records" and its top-level fields are their sum: every reader keeps reading the
     # top level, and the second machine's ritual no longer overwrites the first one's day.
-    me = _lib.machine_fingerprint()
     out_path = _lib.iff_dir() / "obs" / "rollups" / f"{date}.json"
-    mine = {"events": {"total": len(events), "by_event": by_event, "errors": errors},
-            "sessions": len(sessions), "tokens": {**tokens_total, "by_model": by_model}}
-    machines = _other_machines_parts(_lib.read_json(out_path, None), me)
-    if events or not machines:
-        machines[me] = mine
-    total = _sum_rollup_parts(machines.values())
+    old = _lib.read_json(out_path, None)
+    me = _lib.record_id(create=bool(events))
+    parts = _rollup_parts_to_keep(old, me, mine_has_events=bool(events), legacy_mine=legacy_mine)
+    if events:
+        parts[me] = {"events": {"total": len(events), "by_event": by_event, "errors": errors},
+                     "sessions": len(sessions), "tokens": {**tokens_total, "by_model": by_model}}
+    total = _sum_rollup_parts(parts.values())
 
     cost = _compute_cost(total["tokens"]["by_model"], prices)
     # billing "subscription" means dollar cost is NOT APPLICABLE (usage is included in a plan),
@@ -535,53 +566,87 @@ def cmd_rollup(args) -> int:
         "sessions": total["sessions"],
         "tokens": total["tokens"],
         "cost": cost,
-        "machines": dict(sorted(machines.items())),
+        "records": dict(sorted(parts.items())),
     }
-    _lib.atomic_write_json(out_path, rollup)
-    others = f" machines={len(machines)}" if len(machines) > 1 else ""
+    unchanged = isinstance(old, dict) and \
+        {k: v for k, v in old.items() if k != "generated_at"} == \
+        {k: v for k, v in rollup.items() if k != "generated_at"}
+    if not unchanged:
+        _lib.atomic_write_json(out_path, rollup)
+    others = f" records={len(parts)}" if len(parts) > 1 else ""
     print(f"date={date} events={total['events']['total']} sessions={total['sessions']} "
-          f"tokens_output={total['tokens']['output']} cost_known={cost['known']}{others}")
-    _lib.print_verdict("OBS", True)
-    return 0
+          f"tokens_output={total['tokens']['output']} cost_known={cost['known']}{others}"
+          f"{' unchanged' if unchanged else ''}")
+    return 0 if unchanged else 1
 
 
-def _other_machines_parts(old, me: str) -> dict:
-    """The parts of an existing rollup that other machines wrote. A rollup from before
-    machine parts existed (no "machines" key) is this machine's own earlier write and is
-    replaced whole, exactly as before."""
-    if not isinstance(old, dict) or not isinstance(old.get("machines"), dict):
+def _rollup_parts_to_keep(old, me, mine_has_events: bool, legacy_mine: bool) -> dict:
+    """The parts of an existing rollup that this write keeps: every other record's part.
+
+    A rollup from before parts existed (no "records" key) is one machine's whole day. It is
+    this record's own earlier write, and replaced, when the anchor's untagged chain is this
+    record's (`_legacy_chain_is_mine`) and this record has the day's segment; a zero-event one
+    carries nothing and goes too. Otherwise it is kept as the part "legacy", so a day another
+    machine rolled up before the upgrade is never dropped."""
+    if not isinstance(old, dict):
         return {}
-    return {str(k): v for k, v in old["machines"].items() if str(k) != me and isinstance(v, dict)}
+    if isinstance(old.get("records"), dict):
+        return {str(k): v for k, v in old["records"].items() if str(k) != me and isinstance(v, dict)}
+    legacy = {"events": old.get("events") if isinstance(old.get("events"), dict) else {},
+              "sessions": old.get("sessions"),
+              "tokens": old.get("tokens") if isinstance(old.get("tokens"), dict) else {}}
+    if not _num(legacy["events"].get("total")) or (legacy_mine and mine_has_events):
+        return {}
+    return {"legacy": legacy}
+
+
+def _num(value) -> int:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
 
 def _sum_rollup_parts(parts) -> dict:
-    """Sum machine parts into the rollup's top-level events, sessions and tokens. A session
+    """Sum record parts into the rollup's top-level events, sessions and tokens. A session
     never spans machines, so sessions add up. Non-numeric values count as zero."""
-    def num(value) -> int:
-        return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
-
     events = {"total": 0, "by_event": {}, "errors": 0}
     sessions = 0
     tokens = {cls: 0 for cls in COST_CLASSES}
     by_model: dict[str, dict] = {}
     for part in parts:
         ev = part.get("events") if isinstance(part.get("events"), dict) else {}
-        events["total"] += num(ev.get("total"))
-        events["errors"] += num(ev.get("errors"))
+        events["total"] += _num(ev.get("total"))
+        events["errors"] += _num(ev.get("errors"))
         for name, count in (ev.get("by_event") or {}).items():
-            events["by_event"][name] = events["by_event"].get(name, 0) + num(count)
-        sessions += num(part.get("sessions"))
+            events["by_event"][name] = events["by_event"].get(name, 0) + _num(count)
+        sessions += _num(part.get("sessions"))
         tok = part.get("tokens") if isinstance(part.get("tokens"), dict) else {}
         for cls in COST_CLASSES:
-            tokens[cls] += num(tok.get(cls))
+            tokens[cls] += _num(tok.get(cls))
         for model, bucket in (tok.get("by_model") or {}).items():
             dst = by_model.setdefault(model, {cls: 0 for cls in COST_CLASSES})
             for cls in COST_CLASSES:
-                dst[cls] += num((bucket or {}).get(cls) if isinstance(bucket, dict) else 0)
+                dst[cls] += _num(bucket.get(cls)) if isinstance(bucket, dict) else 0
     return {"events": events, "sessions": sessions, "tokens": {**tokens, "by_model": by_model}}
 
 
 # --------------------------------------------------------------------------- anchor
+
+def _segment_hashes(paths: dict) -> dict:
+    """{date: sha256} of this record's sealed segments."""
+    seg_dir = paths["segments"]
+    if not seg_dir.is_dir():
+        return {}
+    return {seg.stem: _lib.sha256_file(seg) for seg in sorted(seg_dir.glob("*.jsonl"))}
+
+
+def _legacy_chain_is_mine(chain: list, local_hashes: dict) -> bool:
+    """Whether the anchor's UNTAGGED entries (written before entries named their record) are
+    this record's. Such a chain is always ONE record's whole chain - the old writer rebuilt it
+    from its own segments every run - so it is this record's when any untagged entry still
+    matches a segment here: a past day's segment rarely changes again, and another machine's
+    segment never hashes like one of ours."""
+    return any(isinstance(e, dict) and not e.get("record") and e.get("sha256")
+               and local_hashes.get(str(e.get("date"))) == e.get("sha256") for e in chain)
+
 
 def cmd_anchor(args) -> int:
     """Write .claude-iff/obs/anchor.json: a sha256 per sealed segment, chained by date.
@@ -592,33 +657,34 @@ def cmd_anchor(args) -> int:
     access to the repo.
 
     One repo, several machines: each machine seals into its own record, so each chain entry
-    names the `machine` (fingerprint) that sealed it. This writer recomputes only its own
-    machine's entries and keeps every other machine's as committed. An entry from before
-    machine tags is this machine's when its segment is here, and is kept untouched when
-    it is not (sealed elsewhere).
+    names the `record` (RECORD_ROOT's id, `_lib.record_id`) that sealed it. This writer
+    recomputes only its own record's entries and keeps every other record's as committed.
+    Untagged entries (from before records were named) are one record's whole chain: this
+    record's when `_legacy_chain_is_mine` says so (then recomputed and tagged), else kept.
     """
     paths = _lib.record_paths()
-    seg_dir = paths["segments"]
-    segs = sorted(seg_dir.glob("*.jsonl")) if seg_dir.is_dir() else []
-    me = _lib.machine_fingerprint()
+    local_hashes = _segment_hashes(paths)
+    me = _lib.record_id(create=bool(local_hashes))
     local = [
-        {"date": seg.stem, "sha256": _lib.sha256_file(seg), "events": len(_lib.read_jsonl(seg)),
-         "machine": me}
-        for seg in segs
+        {"date": date, "sha256": digest,
+         "events": len(_lib.read_jsonl(paths["segments"] / f"{date}.jsonl")), "record": me}
+        for date, digest in sorted(local_hashes.items())
     ]
     out_path = _lib.iff_dir() / "obs" / "anchor.json"
     old = _lib.read_json(out_path, None)
-    local_dates = {e["date"] for e in local}
-    kept = [e for e in (old.get("chain") or [] if isinstance(old, dict) else [])
-            if isinstance(e, dict) and _sealed_elsewhere(e, me, local_dates)]
-    chain = sorted(kept + local, key=lambda e: (str(e.get("date") or ""), str(e.get("machine") or "")))
-    head = max(chain, key=lambda e: (str(e.get("date") or ""), e.get("machine") == me)) if chain else None
+    old_chain = [e for e in (old.get("chain") or [] if isinstance(old, dict) else [])
+                 if isinstance(e, dict)]
+    legacy_mine = _legacy_chain_is_mine(old_chain, local_hashes)
+    kept = [e for e in old_chain
+            if (e.get("record") and e["record"] != me) or (not e.get("record") and not legacy_mine)]
+    chain = sorted(kept + local, key=lambda e: (str(e.get("date") or ""), str(e.get("record") or "")))
+    head = max(chain, key=lambda e: (str(e.get("date") or ""), e.get("record") == me)) if chain else None
     anchor = {
         "generated_at": _lib.utc_now(),
         "last_sealed_date": head["date"] if head else None,
         "segment": f"{head['date']}.jsonl" if head else None,
         "sha256": head["sha256"] if head else None,
-        "machine": (head.get("machine") if head else None),
+        "record": head.get("record") if head else None,
         "chain": chain,
     }
     _lib.atomic_write_json(out_path, anchor)
@@ -626,15 +692,6 @@ def cmd_anchor(args) -> int:
     print(f"segments={len(local)} last_sealed_date={anchor['last_sealed_date']}{elsewhere}")
     _lib.print_verdict("OBS", True)
     return 0
-
-
-def _sealed_elsewhere(entry: dict, me: str, local_dates: set) -> bool:
-    """True for a chain entry this machine did not seal: tagged with another machine, or an
-    untagged (older) entry whose segment is not in this machine's record."""
-    machine = entry.get("machine")
-    if machine:
-        return str(machine) != me
-    return str(entry.get("date") or "") not in local_dates
 
 
 # --------------------------------------------------------------------------- report
@@ -1437,25 +1494,25 @@ def _verify_real_anchor() -> tuple:
 
 
 def _verify_real_anchor_counts() -> tuple:
-    """(ok, warn, sealed_elsewhere). Only entries THIS machine sealed are checkable here: its
-    own tagged entries, and untagged (older) entries whose segment is in this record. Another
-    machine's entries name segments that live in that machine's record, so they are counted,
-    not checked - a second machine is not tampering."""
+    """(ok, warn, sealed_elsewhere). Checked: every entry this record sealed - its own tagged
+    entries, and the untagged chain when `_legacy_chain_is_mine` says it is this record's (a
+    missing or changed segment there FAILS, as it always did). Another record's entries name
+    segments that live in that machine's record: counted, not checked, since a second
+    machine is not tampering. Never creates the record id."""
     anchor = _lib.read_json(_lib.iff_dir() / "obs" / "anchor.json", None)
     if anchor is None:
         return True, True, 0  # nothing anchored yet is not a failure, just unverified
-    paths = _lib.record_paths()
-    me = _lib.machine_fingerprint()
+    local_hashes = _segment_hashes(_lib.record_paths())
+    me = _lib.record_id(create=False)
+    chain = [e for e in anchor.get("chain", []) if isinstance(e, dict)]
+    legacy_mine = _legacy_chain_is_mine(chain, local_hashes)
     elsewhere = 0
-    for entry in anchor.get("chain", []):
-        if not isinstance(entry, dict):
-            continue
-        seg = paths["segments"] / f"{entry.get('date')}.jsonl"
-        if (entry.get("machine") and str(entry["machine"]) != me) or \
-                (not entry.get("machine") and not seg.is_file()):
+    for entry in chain:
+        mine = (entry["record"] == me) if entry.get("record") else legacy_mine
+        if not mine:
             elsewhere += 1
             continue
-        if _lib.sha256_file(seg) != entry.get("sha256"):
+        if local_hashes.get(str(entry.get("date"))) != entry.get("sha256"):
             return False, False, elsewhere
     return True, False, elsewhere
 

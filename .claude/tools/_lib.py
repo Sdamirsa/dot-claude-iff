@@ -338,6 +338,44 @@ def record_paths() -> dict:
     }
 
 
+def record_id(create: bool = False) -> str | None:
+    """THIS record's id: 12 random hex chars in RECORD_ROOT/record-id, written once. The
+    committed anchor and rollups name the record that sealed each entry with it. The record
+    is what is per machine (RECORD_ROOT never syncs), and unlike a user|host hash the id
+    survives a renamed or DHCP-named host, and two records on one host (WSL beside Windows,
+    a second clone) stay apart. Read-only callers pass create=False and get None when the
+    record has not written one yet."""
+    path = record_root() / "record-id"
+
+    def read():
+        try:
+            text = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        return text if re.fullmatch(r"[0-9a-f]{12}", text) else None
+
+    rid = read()
+    if rid or not create:
+        return rid
+    import uuid
+    ensure_dir(path.parent)
+    fresh = uuid.uuid4().hex[:12] + "\n"
+    try:
+        # O_EXCL: when two writers race, exactly one id is created and both read it back.
+        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        rid = read()
+        if rid:
+            return rid
+        atomic_write_text(path, fresh, durable=True)  # present but unreadable: replace it
+        return read()
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(fresh)
+        fh.flush()
+        os.fsync(fh.fileno())
+    return read()
+
+
 def ensure_dir(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     return path
@@ -724,19 +762,48 @@ def sha256_paths(paths) -> str:
 
     Freshness is decided by CONTENT, never mtime: git does not preserve mtimes, so an
     mtime rule fires randomly on every fresh clone and on every branch switch.
+
+    The same tree hashes the same in every checkout, because the ledger it feeds is
+    committed and read on other machines: a file is named by its repo-relative POSIX path
+    (not the absolute path, which names the machine and the folder), text is read with CRLF
+    folded to LF (a Windows checkout with autocrlf holds CRLF, a Linux one LF), and the
+    interpreter's own byte-code caches (__pycache__, *.pyc: they embed source mtimes) are
+    left out. Before this, a stamp written on one machine read stale on every other one.
     """
+    try:
+        root = project_root().resolve()
+    except Exception:  # noqa: BLE001 - a hash must not depend on finding the project
+        root = None
+
+    def label(path: Path) -> str:
+        try:
+            return path.resolve().relative_to(root).as_posix() if root else path.as_posix()
+        except (ValueError, OSError):
+            return path.as_posix()
+
+    def cache_file(path: Path) -> bool:
+        return path.suffix == ".pyc" or "__pycache__" in path.parts
+
     h = hashlib.sha256()
-    for p in sorted({str(Path(x)) for x in paths}):
-        h.update(p.encode("utf-8"))
+    for name, p in sorted({label(Path(x)): Path(x) for x in paths}.items()):
+        h.update(name.encode("utf-8"))
         h.update(b"\0")
-        if Path(p).is_dir():
-            for f in sorted(Path(p).rglob("*")):
-                if f.is_file():
-                    h.update(str(f).encode("utf-8"))
-                    h.update((sha256_file(f) or "missing").encode("utf-8"))
+        if p.is_dir():
+            files = sorted((label(f), f) for f in p.rglob("*") if f.is_file() and not cache_file(f))
+            for fname, f in files:
+                h.update(fname.encode("utf-8"))
+                h.update((_sha256_lf(f) or "missing").encode("utf-8"))
         else:
-            h.update((sha256_file(Path(p)) or "missing").encode("utf-8"))
+            h.update((_sha256_lf(p) or "missing").encode("utf-8"))
     return h.hexdigest()
+
+
+def _sha256_lf(path: Path) -> str | None:
+    """sha256 of a file's bytes with every CRLF folded to LF; None when it cannot be read."""
+    try:
+        return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    except OSError:
+        return None
 
 
 # --------------------------------------------------------------------------- journal

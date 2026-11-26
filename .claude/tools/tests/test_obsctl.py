@@ -480,111 +480,187 @@ class ProjectSlugTest(FixtureCase):
 
 class TwoMachinesTest(FixtureCase):
     """One repo worked from two machines: each seals into its own record, and the committed
-    anchor and rollups must keep both machines' parts instead of the last writer's alone."""
+    anchor and rollups keep both records' parts instead of the last writer's alone. A record
+    is named by RECORD_ROOT/record-id, not by user|host, so a renamed host changes nothing."""
 
     def setUp(self):
         super().setUp()
         self.record_a = self.record
         self.record_b = Path(self._tmp.name) / "other_machine_record"
         self.anchor_path = self.root / ".claude-iff" / "obs" / "anchor.json"
+        self.rollups = self.root / ".claude-iff" / "obs" / "rollups"
 
-    def as_machine(self, fp: str, record: Path):
+    def use(self, record: Path):
         import os
-        from unittest import mock
         os.environ["CLAUDE_IFF_RECORD_ROOT"] = str(record)
         self.record = record
-        patcher = mock.patch.object(_lib, "machine_fingerprint", return_value=fp)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        return patcher
 
     def seal_one(self, date: str, session: str):
         self.spool_event(session=session, _obs_ts=f"{date}T01:00:00Z",
                          hook_event_name="SessionStart", session_id=session)
-        rc, _ = run(["seal"])
-        self.assertEqual(rc, 0)
+        self.assertEqual(run(["seal"])[0], 0)
 
-    def test_anchor_keeps_the_other_machines_chain_and_each_verifies_its_own(self):
+    def legacy_anchor_from(self, record: Path):
+        """The anchor as the pre-upgrade writer left it: record's whole chain, untagged."""
+        chain = [{"date": seg.stem, "sha256": _lib.sha256_file(seg),
+                  "events": len(_lib.read_jsonl(seg))}
+                 for seg in sorted((record / "segments").glob("*.jsonl"))]
+        self.anchor_path.parent.mkdir(parents=True, exist_ok=True)
+        _lib.atomic_write_json(self.anchor_path, {"chain": chain})
+
+    def test_record_id_is_written_once_and_read_only_callers_never_create_it(self):
+        self.assertIsNone(_lib.record_id())
+        self.assertFalse((self.record / "record-id").exists())
+        rid = _lib.record_id(create=True)
+        self.assertRegex(rid, r"\A[0-9a-f]{12}\Z")
+        self.assertEqual(_lib.record_id(create=True), rid)
+        self.use(self.record_b)
+        self.assertNotEqual(_lib.record_id(create=True), rid, "one id per record")
+
+    def test_anchor_keeps_the_other_records_chain_and_each_verifies_its_own(self):
         d1, d2 = two_days_ago(), yesterday()
-        pa = self.as_machine("aaaaaaaaaaaa", self.record_a)
         self.seal_one(d1, "win-1")
         self.assertEqual(run(["anchor"])[0], 0)
-        pa.stop()
-        pb = self.as_machine("bbbbbbbbbbbb", self.record_b)
+        rid_a = _lib.record_id()
+        self.use(self.record_b)
         self.seal_one(d2, "linux-1")
         rc, out = run(["anchor"])
         self.assertEqual(rc, 0)
         self.assertIn("sealed_elsewhere=1", out)
         anchor = _lib.read_json(self.anchor_path)
-        self.assertEqual({(e["date"], e["machine"]) for e in anchor["chain"]},
-                         {(d1, "aaaaaaaaaaaa"), (d2, "bbbbbbbbbbbb")})
-        self.assertEqual((anchor["last_sealed_date"], anchor["machine"]), (d2, "bbbbbbbbbbbb"))
-        ok, warn, elsewhere = obsctl._verify_real_anchor_counts()
-        self.assertEqual((ok, warn, elsewhere), (True, False, 1))
-        pb.stop()
-        self.as_machine("aaaaaaaaaaaa", self.record_a)
+        rid_b = _lib.record_id()
+        self.assertEqual({(e["date"], e["record"]) for e in anchor["chain"]},
+                         {(d1, rid_a), (d2, rid_b)})
+        self.assertEqual((anchor["last_sealed_date"], anchor["record"]), (d2, rid_b))
         self.assertEqual(obsctl._verify_real_anchor_counts(), (True, False, 1))
-        # A's own segment edited: A's verify fails; B's entry plays no part in that verdict.
+        self.use(self.record_a)
+        self.assertEqual(obsctl._verify_real_anchor_counts(), (True, False, 1))
         seg = self.record_a / "segments" / f"{d1}.jsonl"
         seg.chmod(0o644)
         seg.write_text(seg.read_text() + "{}\n")
-        self.assertFalse(obsctl._verify_real_anchor_counts()[0])
+        self.assertFalse(obsctl._verify_real_anchor_counts()[0], "A's own edit is caught on A")
 
-    def test_an_untagged_entry_is_kept_when_its_segment_is_elsewhere_and_claimed_when_here(self):
+    def test_a_renamed_host_is_still_the_same_record(self):
+        from unittest import mock
+        day = yesterday()
+        self.seal_one(day, "s-1")
+        self.assertEqual(run(["rollup"])[0], 0)
+        self.assertEqual(run(["anchor"])[0], 0)
+        with mock.patch.object(_lib, "machine_fingerprint", return_value="0123456789ab"):
+            self.assertEqual(run(["rollup"])[0], 0)
+            self.assertEqual(run(["anchor"])[0], 0)
+        r = _lib.read_json(self.rollups / f"{day}.json")
+        self.assertEqual((r["events"]["total"], len(r["records"])), (1, 1), "no double count")
+        self.assertEqual(len(_lib.read_json(self.anchor_path)["chain"]), 1)
+
+    def test_the_untagged_chain_stays_strict_on_the_record_that_wrote_it(self):
         d1, d2 = two_days_ago(), yesterday()
-        self.as_machine("bbbbbbbbbbbb", self.record_b)
-        self.seal_one(d2, "linux-1")
-        legacy = [{"date": d1, "sha256": "0" * 64, "events": 3},
-                  {"date": d2, "sha256": "f" * 64, "events": 9}]
-        self.anchor_path.parent.mkdir(parents=True, exist_ok=True)
-        _lib.atomic_write_json(self.anchor_path, {"chain": legacy})
-        self.assertEqual(obsctl._verify_real_anchor_counts()[0], False,
-                         "an untagged entry whose segment IS here is checked, and this one lies")
+        self.seal_one(d1, "win-1")
+        self.seal_one(d2, "win-2")
+        self.legacy_anchor_from(self.record_a)
+        self.assertEqual(obsctl._verify_real_anchor_counts(), (True, False, 0))
+        (self.record_a / "segments" / f"{d1}.jsonl").unlink()
+        self.assertFalse(obsctl._verify_real_anchor_counts()[0],
+                         "a segment deleted from the record that wrote the chain still FAILS")
+
+    def test_the_untagged_chain_is_claimed_by_its_record_and_tagged(self):
+        d1 = two_days_ago()
+        self.seal_one(d1, "win-1")
+        self.legacy_anchor_from(self.record_a)
         self.assertEqual(run(["anchor"])[0], 0)
         chain = _lib.read_json(self.anchor_path)["chain"]
-        self.assertIn({"date": d1, "sha256": "0" * 64, "events": 3}, chain, "kept untouched")
-        mine = [e for e in chain if e["date"] == d2]
-        self.assertEqual(len(mine), 1)
-        self.assertEqual(mine[0]["machine"], "bbbbbbbbbbbb")
-        self.assertEqual(obsctl._verify_real_anchor_counts(), (True, False, 1))
+        self.assertEqual([(e["date"], e["record"]) for e in chain], [(d1, _lib.record_id())])
 
-    def test_same_day_rollups_sum_both_machines_parts(self):
+    def test_another_records_untagged_chain_is_kept_even_on_a_shared_date(self):
         day = yesterday()
-        pa = self.as_machine("aaaaaaaaaaaa", self.record_a)
+        self.seal_one(day, "win-1")
+        self.legacy_anchor_from(self.record_a)
+        legacy = _lib.read_json(self.anchor_path)["chain"][0]
+        self.use(self.record_b)
+        self.seal_one(day, "linux-1")  # both machines worked that day
+        self.assertEqual(obsctl._verify_real_anchor_counts(), (True, False, 1))
+        self.assertEqual(run(["anchor"])[0], 0)
+        chain = _lib.read_json(self.anchor_path)["chain"]
+        self.assertIn(legacy, chain, "A's untagged entry for the shared date is not claimed by B")
+        self.assertEqual(len([e for e in chain if e.get("record") == _lib.record_id()]), 1)
+
+    def test_same_day_rollups_sum_both_records_parts(self):
+        day = yesterday()
         self.seal_one(day, "win-1")
         self.assertEqual(run(["rollup", "--date", day])[0], 0)
-        pa.stop()
-        pb = self.as_machine("bbbbbbbbbbbb", self.record_b)
+        self.use(self.record_b)
         self.seal_one(day, "linux-1")
         self.seal_one(day, "linux-2")
         rc, out = run(["rollup", "--date", day])
         self.assertEqual(rc, 0)
-        self.assertIn("machines=2", out)
-        path = self.root / ".claude-iff" / "obs" / "rollups" / f"{day}.json"
-        r = _lib.read_json(path)
+        self.assertIn("records=2", out)
+        r = _lib.read_json(self.rollups / f"{day}.json")
         self.assertEqual((r["events"]["total"], r["sessions"]), (3, 3))
         self.assertEqual(r["events"]["by_event"], {"SessionStart": 3})
-        self.assertEqual(set(r["machines"]), {"aaaaaaaaaaaa", "bbbbbbbbbbbb"})
-        # B rolls the day up again: its own part is replaced, A's stays.
+        self.assertEqual(len(r["records"]), 2)
         self.assertEqual(run(["rollup", "--date", day])[0], 0)
-        self.assertEqual(_lib.read_json(path)["events"]["total"], 3)
-        pb.stop()
-        # the story feed reads the summed top level, one point per date
+        self.assertEqual(_lib.read_json(self.rollups / f"{day}.json")["events"]["total"], 3)
         self.assertEqual(run(["story"])[0], 0)
         feed = _lib.read_json(self.root / ".claude" / "state" / "story-feed.json")
         self.assertEqual([p["date"] for p in feed["points"]].count(day), 1)
 
-    def test_a_rollup_without_machine_parts_is_replaced_whole(self):
+    def test_the_default_rolls_up_every_sealed_day_and_a_rerun_writes_nothing(self):
+        d1, d2 = two_days_ago(), yesterday()
+        self.seal_one(d1, "s-1")
+        self.seal_one(d2, "s-2")
+        rc, out = run(["rollup"])
+        self.assertEqual(rc, 0)
+        self.assertIn("dates_rolled=2 written=2", out)
+        self.assertEqual(_lib.read_json(self.rollups / f"{d1}.json")["events"]["total"], 1)
+        before = (self.rollups / f"{d2}.json").read_bytes()
+        rc, out = run(["rollup"])
+        self.assertIn("written=0 unchanged=2", out)
+        self.assertEqual((self.rollups / f"{d2}.json").read_bytes(), before, "no churn")
+        self.assertFalse((self.rollups / f"{_lib.today()}.json").exists(),
+                         "today has no sealed segment, so no zero rollup is written for it")
+
+    def test_a_legacy_rollup_from_the_other_machine_is_kept_as_a_part(self):
         day = yesterday()
-        path = self.root / ".claude-iff" / "obs" / "rollups" / f"{day}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _lib.atomic_write_json(path, {"date": day, "events": {"total": 99}, "sessions": 9})
-        self.as_machine("aaaaaaaaaaaa", self.record_a)
-        self.seal_one(day, "win-1")
-        self.assertEqual(run(["rollup", "--date", day])[0], 0)
-        r = _lib.read_json(path)
-        self.assertEqual((r["events"]["total"], r["sessions"], list(r["machines"])),
-                         (1, 1, ["aaaaaaaaaaaa"]))
+        self.rollups.mkdir(parents=True, exist_ok=True)
+        _lib.atomic_write_json(self.rollups / f"{day}.json", {
+            "date": day, "events": {"total": 5, "by_event": {"Stop": 5}, "errors": 0},
+            "sessions": 2, "tokens": {"output": 40}})
+        self.seal_one(day, "linux-1")
+        self.assertEqual(run(["rollup"])[0], 0)
+        r = _lib.read_json(self.rollups / f"{day}.json")
+        self.assertEqual((r["events"]["total"], r["sessions"], r["tokens"]["output"]), (6, 3, 40))
+        self.assertIn("legacy", r["records"])
+
+    def test_a_legacy_rollup_this_record_wrote_is_replaced_and_a_zero_one_is_dropped(self):
+        d1, d2 = two_days_ago(), yesterday()
+        self.seal_one(d1, "s-1")
+        self.seal_one(d2, "s-2")
+        self.legacy_anchor_from(self.record_a)  # the untagged chain is this record's
+        self.rollups.mkdir(parents=True, exist_ok=True)
+        _lib.atomic_write_json(self.rollups / f"{d1}.json", {
+            "date": d1, "events": {"total": 1}, "sessions": 1})
+        _lib.atomic_write_json(self.rollups / f"{d2}.json", {
+            "date": d2, "events": {"total": 0}, "sessions": 0})
+        self.assertEqual(run(["rollup"])[0], 0)
+        for day in (d1, d2):
+            r = _lib.read_json(self.rollups / f"{day}.json")
+            self.assertEqual((r["events"]["total"], list(r["records"])),
+                             (1, [_lib.record_id()]), day)
+
+    def test_ingest_reads_its_worktrees_but_never_a_sibling_project(self):
+        projects = Path(self._tmp.name) / "projects"
+        slug = obsctl._project_slug(self.root)
+        for name, mid in ((slug + "--claude-worktrees-task1", "m-wt"), (slug + "-v2", "m-sibling")):
+            session = projects / name / "s1"
+            session.mkdir(parents=True)
+            (session / "t.jsonl").write_text(IngestTest._usage_line(mid, 1, 2) + "\n")
+        self.write_config("observe", {**_lib.load_config("observe"), "ingest": {
+            "roots": [str(projects)], "copy_verbatim": False, "max_files_per_run": 0}})
+        rc, out = run(["ingest"])
+        self.assertEqual(rc, 0)
+        self.assertIn("files_scanned=1", out)
+        ids = {e.get("message_id") for e in _lib.read_jsonl(self.record / "spool" / "ingest.jsonl")}
+        self.assertEqual(ids, {"m-wt"})
 
 
 class AnalyzeNoopTest(FixtureCase):

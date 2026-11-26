@@ -684,6 +684,36 @@ class TestGeneratorFreshness(GateCase):
         self.assertRegex(out, rf"\[\s*WARN\] {self.NAME}: " + re.escape(self.REASON))
 
 
+class TestLedgerHashAcrossCheckouts(FixtureCase):
+    """state/generators.json is committed and read on other machines, so one tree must hash
+    the same in every checkout: another folder, CRLF text (a Windows autocrlf checkout) and
+    byte-code caches. Before, the hash took absolute paths and raw bytes, and a stamp written
+    on Windows read stale on Linux (and in any clone at another path)."""
+
+    def tree(self, root: Path, newline: str, pycache: bool) -> list:
+        tools = root / ".claude" / "tools"
+        (tools / "sub").mkdir(parents=True, exist_ok=True)
+        (tools / "a.py").write_bytes(f"print('a'){newline}x = 1{newline}".encode())
+        (tools / "sub" / "B.md").write_bytes(f"# B{newline}".encode())
+        (root / ".claude" / "state").mkdir(parents=True, exist_ok=True)
+        (root / ".claude" / "state" / "journal.jsonl").write_bytes(f"{{}}{newline}".encode())
+        if pycache:
+            (tools / "__pycache__").mkdir(exist_ok=True)
+            (tools / "__pycache__" / "a.cpython-314.pyc").write_bytes(os.urandom(32))
+        return [root / ".claude" / "tools", root / ".claude" / "state" / "journal.jsonl"]
+
+    def test_two_checkouts_of_one_tree_hash_the_same(self):
+        first = _lib.sha256_paths(self.tree(self.root, "\n", pycache=False))
+        other = Path(self._tmp.name) / "elsewhere" / "proj-clone"
+        other.mkdir(parents=True)
+        os.environ["CLAUDE_PROJECT_DIR"] = str(other)
+        paths = self.tree(other, "\r\n", pycache=True)
+        self.assertEqual(_lib.sha256_paths(paths), first)
+        (other / ".claude" / "tools" / "a.py").write_bytes(b"print('changed')\n")
+        self.assertNotEqual(_lib.sha256_paths(paths), first,
+                            "a real content change still changes the hash")
+
+
 # --------------------------------------------------------------------------- declared everywhere
 
 class TestDeclared(FixtureCase):

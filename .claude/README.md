@@ -122,8 +122,9 @@ sandbox (`/sandbox`), allow the record root in `sandbox.filesystem.allowWrite`; 
 
 **One repo, two machines** (say Windows and Linux): the record stays per machine, since
 RECORD_ROOT never syncs. The committed surfaces merge: each anchor chain entry and each
-rollup part names the machine that sealed it, each machine verifies only its own entries, and
-a day worked on both machines sums. Name each machine once with `python3
+rollup part names the record that sealed it (a random id in `RECORD_ROOT/record-id`, so a
+renamed host changes nothing), each machine verifies only its own record's entries, and a day
+worked on both machines sums. Name each machine once with `python3
 .claude/tools/statectl.py device "<alias>"`; a named machine is not asked again.
 
 ## The daily shape

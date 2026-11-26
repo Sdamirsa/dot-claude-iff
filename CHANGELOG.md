@@ -18,19 +18,30 @@ on Linux, and one repo moving between two machines, could show.
 - Hooks committed without their exec bit are caught on every OS. Claude Code runs a hook by
   its path, and a hook that cannot start lets the tool call through, so a hook added from
   Windows (git records it as 100644) left a Linux or macOS clone with its policy gate off.
-  `checkctl doctor`'s `hook_scripts` row now also reads git's index modes, on Windows too,
-  and names the lasting fix (`git update-index --chmod=+x`). The adopt skill sets the bit on
+  `checkctl doctor`'s `hook_scripts` row now also reads git's index and HEAD modes, on
+  Windows too, and names the lasting fix (`git update-index --chmod=+x`, then commit). The adopt skill sets the bit on
   disk and in git, and its hooks-fire probe runs the hook by path, as Claude Code does.
-- One repo, two machines. The record stays per machine, and the committed surfaces now merge:
-  each anchor chain entry names the machine that sealed it, the anchor writer keeps the other
-  machine's entries instead of replacing the whole chain, and `obsctl selftest` checks only
-  this machine's entries (on the second machine it failed before). A day's rollup keeps one
-  part per machine and sums them, so the second machine's ritual no longer overwrites the
-  first one's day. `statectl device` remembers every machine it named, so switching between
-  two named machines no longer asks for a name each time.
+- One repo, two machines. The record stays per machine, and the committed surfaces now merge.
+  Each anchor chain entry names the record that sealed it (a random id kept in
+  `RECORD_ROOT/record-id`, so a renamed or DHCP-named host changes nothing). The anchor writer
+  keeps the other record's entries instead of replacing the whole chain, and `obsctl selftest`
+  checks only this record's entries; on the second machine it failed before. A chain written
+  before this release stays strict on the machine that wrote it, so a deleted segment there
+  still fails. A day's rollup keeps one part per record and sums them, so the second
+  machine's ritual no longer overwrites the first one's day. `statectl device` remembers every
+  machine it named, so switching between two named machines no longer asks for a name.
+- The ritual's rollups count again. `seal` seals only days before today, but the ritual's
+  `rollup` rolled up today alone, so every rollup since late August held zero events and the
+  console's token and cost totals stayed empty. `obsctl rollup` now rolls up every day this
+  record has sealed, and rewrites a file only when its numbers change.
 - Token ingest finds projects whose path holds an underscore or a space. Claude Code names
   its transcript folder by turning every non-alphanumeric character into `-`; the old rule
-  converted only `/ . : \`, so such a project's token tracking was empty.
+  converted only `/ . : \`, so such a project's token tracking was empty. Ingest also stops
+  reading a sibling project whose folder name starts with this one's (`app-v2` beside `app`):
+  only this project's own folder and its worktrees count.
+- The generator ledger (`state/generators.json`) hashes the same in every checkout: by
+  repo-relative path, with CRLF read as LF and byte-code caches left out. Before, a stamp
+  written on one machine read stale on every other one.
 - `checkctl doctor` has a `sandbox` row: with Claude Code's sandbox on (Linux and macOS), a
   sandboxed command cannot write the record root beside the repo, and the row prints the
   `sandbox.filesystem.allowWrite` line that fixes it.

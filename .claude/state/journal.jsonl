@@ -286,3 +286,4 @@
 {"ts": "2026-11-26T13:18:27Z", "action": "milestone", "id": "M-0.3.1-beta.2", "title": "v0.3.1-beta.2: Linux support (Ubuntu 26) without breaking Windows; two machines share one repo"}
 {"ts": "2026-11-26T13:18:27Z", "action": "task", "id": "032-linux-support", "title": "Linux support (Ubuntu 26) without breaking Windows", "status": "doing", "milestone": "M-0.3.1-beta.2"}
 {"ts": "2026-11-26T13:26:10Z", "action": "pointer", "text": "Linux port: fixes applied (uncommitted on dev); next: full suite, then round-2 independent review of git diff"}
+{"ts": "2026-11-26T13:40:01Z", "action": "pointer", "text": "Linux port round 2: review fixes applied (record id, rollup all dates, ingest boundary, ledger hash, doctor HEAD, sandbox Edit rules, cloud segments); next: full suite, commit, round-3 verify"}

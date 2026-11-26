@@ -390,6 +390,17 @@ class TestSandboxRow(SecretsCase):
         _lib.atomic_write_json(self.local, {"sandbox": {"enabled": False}})
         self.assertEqual(checkctl._doctor_sandbox()[0].status, checkctl.OK)
 
+    @unittest.skipIf(os.name == "nt", "no Claude Code sandbox on native Windows")
+    def test_an_edit_allow_rule_counts_and_user_relative_entries_use_the_user_folder(self):
+        _lib.atomic_write_json(self.local, {"sandbox": {"enabled": True}})
+        _lib.atomic_write_json(self.user_dir / "settings.json", {"permissions": {"allow": [
+            "Edit(//" + str(self.record).lstrip("/") + "/**)"]}})
+        self.assertEqual(checkctl._doctor_sandbox()[0].status, checkctl.OK)
+        rel = os.path.relpath(self.record, self.user_dir)
+        _lib.atomic_write_json(self.user_dir / "settings.json",
+                               {"sandbox": {"filesystem": {"allowWrite": [rel]}}})
+        self.assertEqual(checkctl._doctor_sandbox()[0].status, checkctl.OK, rel)
+
 
 class TestHookModesInGit(GitCase):
     """A hook committed as 100644 (what a Windows checkout records for a new file) cannot
@@ -416,6 +427,22 @@ class TestHookModesInGit(GitCase):
         self.git("update-index", "--chmod=+x", "--", ".claude/hooks/heartbeat.sh")
         result, _ = checkctl._doctor_hook_scripts()
         self.assertEqual(result.status, checkctl.OK, result.message)
+
+    def test_a_fix_staged_but_not_committed_still_warns(self):
+        self.git("add", "--", ".claude/hooks")
+        scripts = [f".claude/hooks/{p.name}" for p in sorted(self.hooks.glob("*.sh"))]
+        self.git("update-index", "--chmod=+x", "--", *scripts)
+        self.git("update-index", "--chmod=-x", "--", ".claude/hooks/policy-gate.sh")
+        commit = ("-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                  "-c", "commit.gpgsign=false", "commit", "-qm", "x")
+        self.assertEqual(self.git(*commit).returncode, 0)
+        self.git("update-index", "--chmod=+x", "--", ".claude/hooks/policy-gate.sh")
+        result, fix = checkctl._doctor_hook_scripts()
+        self.assertEqual(result.status, checkctl.WARN, result.message)
+        self.assertIn("HEAD still lacks the exec bit: policy-gate.sh", result.message)
+        self.assertIn("commit", fix)
+        self.assertEqual(self.git(*commit).returncode, 0)
+        self.assertEqual(checkctl._doctor_hook_scripts()[0].status, checkctl.OK)
 
     def test_untracked_hooks_are_not_judged_by_git(self):
         result, _ = checkctl._doctor_hook_scripts()
@@ -637,6 +664,8 @@ class TestDoctor(SecretsCase):
                       "/home/u/MEGAsync/p_claude_iff",
                       "/run/user/1000/gvfs/google-drive:host=gmail.com,user=u/p_claude_iff"):
             self.assertIsNotNone(checkctl.cloud_sync_reason(Path(linux)), linux)
+        self.assertIsNone(checkctl.cloud_sync_reason(Path("/home/u/GIT/nextcloud-app_claude_iff")),
+                          "a project named after a client is not synced by it")
         self.assertIsNone(checkctl.cloud_sync_reason(self.record))
 
     def test_console_must_bind_loopback(self):

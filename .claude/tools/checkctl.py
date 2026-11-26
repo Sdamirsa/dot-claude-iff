@@ -1725,10 +1725,11 @@ LIFECYCLE_PHASES = _lib.LIFECYCLE_PHASES
 # says "no marker found", never "not synced".
 CLOUD_SYNC_MARKERS = ("dropbox", "onedrive", "icloud", "google drive", "googledrive",
                       "/mobile documents/", "/library/cloudstorage/",
-                      # Linux clients: Nextcloud and ownCloud desktop, pCloud's FUSE drive,
-                      # MEGAsync, Insync, and GNOME Online Accounts' Google Drive mount.
-                      "nextcloud", "owncloud", "pclouddrive", "megasync", "insync",
-                      "/gvfs/google-drive")
+                      # Linux clients, as whole path segments (a project merely named
+                      # nextcloud-app is not synced): Nextcloud and ownCloud desktop, pCloud's
+                      # FUSE drive, MEGA, Insync, and GNOME Online Accounts' Google Drive mount.
+                      "/nextcloud/", "/owncloud/", "/pclouddrive/", "/mega/", "/megasync/",
+                      "/insync/", "/gvfs/google-drive")
 
 
 def _path_under(child: Path, parent: Path) -> bool:
@@ -1990,12 +1991,14 @@ def _wired_hook_scripts() -> set:
     return out
 
 
-def _hook_index_modes() -> dict:
-    """{file name: git index mode} for the files git tracks directly under .claude/hooks/;
-    empty outside a git repository or when git cannot run. Read-only."""
+def _hook_git_modes(source: str) -> dict:
+    """{file name: mode} for the files directly under .claude/hooks/ as git records them:
+    source "index" (staged) or "HEAD" (committed, what a clone gets). Empty outside a git
+    repository, before the first commit, or when git cannot run. Read-only."""
+    argv = (["git", "ls-files", "-s", "--", ".claude/hooks"] if source == "index" else
+            ["git", "ls-tree", "HEAD", "--", ".claude/hooks/"])
     try:
-        res = subprocess.run(["git", "ls-files", "-s", "--", ".claude/hooks"],
-                             cwd=str(_lib.project_root()), capture_output=True, text=True,
+        res = subprocess.run(argv, cwd=str(_lib.project_root()), capture_output=True, text=True,
                              timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
         return {}
@@ -2031,11 +2034,17 @@ def _doctor_hook_scripts():
     # The exec bit as git records it, on every OS. A hook added on Windows lands as 100644
     # (no exec bit on disk there), and a Linux or macOS clone then cannot start it - and a
     # PreToolUse hook that cannot start is a non-blocking error, so the policy gate is off.
-    modes = _hook_index_modes()
-    no_exec_git = sorted(n for n in texts if n in wired and n.endswith(".sh")
-                         and modes.get(n) == "100644")
-    git_fix = ("record the exec bit in git (any OS): git update-index --chmod=+x -- "
-               + " ".join(f".claude/hooks/{n}" for n in no_exec_git) + ", then commit")
+    # HEAD as well as the index: a fix staged but never committed still reaches no clone.
+    staged, committed = _hook_git_modes("index"), _hook_git_modes("HEAD")
+    shell = [n for n in texts if n.endswith(".sh")]  # the same set the disk check reads
+    no_exec_index = sorted(n for n in shell if staged.get(n) == "100644")
+    no_exec_head = sorted(n for n in shell if committed.get(n) == "100644" and n not in no_exec_index)
+    no_exec_git = no_exec_index + no_exec_head
+    git_fix = ("record the exec bit in git (any OS): "
+               + (f"git update-index --chmod=+x -- "
+                  + " ".join(f".claude/hooks/{n}" for n in no_exec_index) + ", then "
+                  if no_exec_index else "")
+               + "commit")
     problems = ([f"CRLF line endings: {', '.join(crlf)}"] if crlf else []) + \
                ([f"no #! line: {', '.join(no_shebang)}"] if no_shebang else []) + \
                ([f"not executable: {', '.join(no_exec)}"] if no_exec else [])
@@ -2046,10 +2055,13 @@ def _doctor_hook_scripts():
                 "false` before checkout); on Linux/macOS: chmod +x .claude/hooks/*.sh"
                 + (f"; {git_fix}" if no_exec_git else ""))
     if no_exec_git:
+        where = "; ".join(([f"recorded in git without the exec bit: {', '.join(no_exec_index)}"]
+                           if no_exec_index else []) +
+                          ([f"fixed in the index but HEAD still lacks the exec bit: "
+                            f"{', '.join(no_exec_head)}"] if no_exec_head else []))
         return (Result("hook_scripts", WARN,
-                       f"committed without the exec bit: {', '.join(no_exec_git)} - a Linux or "
-                       f"macOS clone cannot start them, and a gate hook that cannot start lets "
-                       f"every call through"), git_fix)
+                       f"{where} - a Linux or macOS clone cannot start them, and a gate hook "
+                       f"that cannot start lets every call through"), git_fix)
     if unwired:
         return (Result("hook_scripts", WARN, f"hook file(s) present but never run: "
                                              f"{', '.join(unwired)}"),
@@ -2137,10 +2149,11 @@ def _claude_settings_files() -> list:
     return files
 
 
-def _sandbox_allows(entry, target: Path) -> bool:
+def _sandbox_allows(entry, target: Path, base: Path | None = None) -> bool:
     """True when a sandbox.filesystem.allowWrite (or additionalDirectories) entry covers
-    target. Lenient about spelling: ~, a // absolute prefix, a trailing /** and a path
-    relative to the project all read as the folder they name."""
+    target. Lenient about spelling: ~, a // absolute prefix, a trailing /** and a relative
+    path (against `base`: the folder the entry's settings belong to) all read as the folder
+    they name."""
     text = str(entry or "").strip()
     if not text:
         return False
@@ -2149,7 +2162,7 @@ def _sandbox_allows(entry, target: Path) -> bool:
     text = re.sub(r"[/\\]\*\*?$", "", text)
     path = Path(os.path.expanduser(text))
     if not path.is_absolute():
-        path = _lib.project_root() / path
+        path = (base or _lib.project_root()) / path
     try:
         path = path.resolve()
     except OSError:
@@ -2165,22 +2178,36 @@ def _doctor_sandbox():
     working either way. Native Windows has no sandbox."""
     if os.name == "nt":
         return Result("sandbox", SKIP, "Claude Code's sandbox does not run on native Windows"), ""
-    enabled, allowed = False, []
+    enabled, allowed = False, []  # allowed: (entry, base folder for a relative entry)
+    user_settings = _claude_settings_files()[0]
     for path in _claude_settings_files():
         data = _lib.read_json(path, None) if path.is_file() else None
         if not isinstance(data, dict):
             continue
+        base = path.parent if path == user_settings else _lib.project_root()
         box = data.get("sandbox") if isinstance(data.get("sandbox"), dict) else {}
         if "enabled" in box:
             enabled = bool(box["enabled"])
         fs = box.get("filesystem") if isinstance(box.get("filesystem"), dict) else {}
-        allowed += [e for e in (fs.get("allowWrite") or []) if isinstance(e, str)]
+        allowed += [(e, base) for e in (fs.get("allowWrite") or []) if isinstance(e, str)]
         perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
-        allowed += [e for e in (perms.get("additionalDirectories") or []) if isinstance(e, str)]
+        allowed += [(e, base) for e in (perms.get("additionalDirectories") or [])
+                    if isinstance(e, str)]
+        # Edit/Write allow rules widen the sandbox's writable set too. Their path syntax:
+        # //abs is absolute, ~/x is home, /x is relative to the settings file, x to the project.
+        for rule in perms.get("allow") or []:
+            m = re.fullmatch(r"\s*(?:Edit|Write)\((.+)\)\s*", rule) if isinstance(rule, str) else None
+            if not m:
+                continue
+            spec = m.group(1).strip()
+            if spec.startswith("/") and not spec.startswith("//"):
+                allowed.append((spec.lstrip("/"), path.parent))
+            else:
+                allowed.append((spec, base))
     if not enabled:
         return Result("sandbox", OK, "Claude Code's sandbox is off in the settings files"), ""
     record = _lib.record_root().resolve()
-    if any(_sandbox_allows(e, record) for e in allowed):
+    if any(_sandbox_allows(e, record, b) for e, b in allowed):
         return Result("sandbox", OK, "sandbox on, and the record root is writable from it"), ""
     shown = _lib.tilde(record)
     return (Result("sandbox", WARN, f"Claude Code's sandbox is on and the record root ({shown}) "
