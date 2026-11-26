@@ -11,6 +11,33 @@ this project's own release history structurally never reaches an adopting repo.
 
 ## Unreleased
 
+Linux support, tested on Ubuntu 26.04 (Python 3.14, bash 5.3), with Windows kept as it was:
+the suite already passed on Linux, so these are the bugs that only Claude Code's real runtime
+on Linux, and one repo moving between two machines, could show.
+
+- Hooks committed without their exec bit are caught on every OS. Claude Code runs a hook by
+  its path, and a hook that cannot start lets the tool call through, so a hook added from
+  Windows (git records it as 100644) left a Linux or macOS clone with its policy gate off.
+  `checkctl doctor`'s `hook_scripts` row now also reads git's index modes, on Windows too,
+  and names the lasting fix (`git update-index --chmod=+x`). The adopt skill sets the bit on
+  disk and in git, and its hooks-fire probe runs the hook by path, as Claude Code does.
+- One repo, two machines. The record stays per machine, and the committed surfaces now merge:
+  each anchor chain entry names the machine that sealed it, the anchor writer keeps the other
+  machine's entries instead of replacing the whole chain, and `obsctl selftest` checks only
+  this machine's entries (on the second machine it failed before). A day's rollup keeps one
+  part per machine and sums them, so the second machine's ritual no longer overwrites the
+  first one's day. `statectl device` remembers every machine it named, so switching between
+  two named machines no longer asks for a name each time.
+- Token ingest finds projects whose path holds an underscore or a space. Claude Code names
+  its transcript folder by turning every non-alphanumeric character into `-`; the old rule
+  converted only `/ . : \`, so such a project's token tracking was empty.
+- `checkctl doctor` has a `sandbox` row: with Claude Code's sandbox on (Linux and macOS), a
+  sandboxed command cannot write the record root beside the repo, and the row prints the
+  `sandbox.filesystem.allowWrite` line that fixes it.
+- Smaller: `tilde()` no longer turns `/home/ann2/x` into `~2/x` when the home is `/home/ann`; the console's startup line
+  reaches `console.log`; cloud-sync detection knows Nextcloud, ownCloud, pCloud, MEGAsync,
+  Insync and GNOME's Google Drive mount.
+
 ## v0.3.1-beta.1 - 2026-11-20
 
 Beta cut from `dev`: beta.2's system plus one new skill. Marked the latest release by the

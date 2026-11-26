@@ -348,8 +348,9 @@ def tilde(path) -> str:
     an absolute path under a home directory names the machine and its user, and neither
     belongs in a repo. The no_machine_paths check enforces this mechanically."""
     text = str(path)
-    home = str(Path.home())
-    if home and text.startswith(home):
+    home = str(Path.home()).rstrip("/\\")
+    # A whole-segment match: /home/ann2/x is not under /home/ann and must not read ~2/x.
+    if home and text.startswith(home) and (len(text) == len(home) or text[len(home)] in "/\\"):
         tail = text[len(home):]
         if os.name == "nt":
             # Display form is posix everywhere: these strings land in committed files and
@@ -486,7 +487,9 @@ def machine_check() -> str | None:
     - a clone, a sync, a copied disk). READ-ONLY on purpose: the session-start hook prints
     this, and that hook's contract is to never write project state - so the line repeats,
     loudly, every session until `statectl device` names the machine, and that command is
-    what writes the file and journals the transition. Telemetry: fails open."""
+    what writes the file and journals the transition. A machine named before is quiet: one
+    repo worked from a Windows box and a Linux box switches back and forth, and asking for a
+    name on every switch would also churn the committed file. Telemetry: fails open."""
     try:
         stored = read_json(machine_state_path(), None)
         current = machine_fingerprint()
@@ -494,6 +497,9 @@ def machine_check() -> str | None:
             return (f"DEVICE: this machine is not named yet ({sys.platform}, fp {current}). "
                     f'Name it: python3 .claude/tools/statectl.py device "<alias>"')
         if stored.get("fingerprint") == current:
+            return None
+        known = stored.get("known")
+        if isinstance(known, dict) and current in known:
             return None
         was = stored.get("device_alias") or f"fp {stored.get('fingerprint')}"
         return (f"DEVICE CHANGE: this repo last ran on '{was}' ({stored.get('os', '?')}), "

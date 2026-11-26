@@ -1189,6 +1189,15 @@ def cmd_device(args) -> int:
     """Name the running machine. The one writer of state/machine.json: the session-start
     hook only compares and nags, so a device change stays loud until this runs."""
     snap = _lib.machine_snapshot(args.alias)
+    # Every machine named here stays named (`known`, by fingerprint), so a repo that moves
+    # between two machines is quiet on both; the top level is the last one named, as before.
+    old = _lib.read_json(_lib.machine_state_path(), None)
+    known = dict(old.get("known") or {}) if isinstance(old, dict) and \
+        isinstance(old.get("known"), dict) else {}
+    if isinstance(old, dict) and old.get("fingerprint") and old["fingerprint"] not in known:
+        known[old["fingerprint"]] = {k: old.get(k) for k in ("device_alias", "os", "arch")}
+    known[snap["fingerprint"]] = {k: snap.get(k) for k in ("device_alias", "os", "arch")}
+    snap["known"] = dict(sorted(known.items()))
     _lib.atomic_write_json(_lib.machine_state_path(), snap)
     _lib.journal_append("note", text=f"device named '{args.alias}' "
                                      f"(fp {snap['fingerprint']}, {snap['os']}/{snap['arch']})",

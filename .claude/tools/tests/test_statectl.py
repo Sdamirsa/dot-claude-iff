@@ -384,11 +384,37 @@ class TestDeviceIdentity(StatectlCase):
     def test_changed_fingerprint_is_loud_and_names_the_old_device(self):
         self.run_cli("device", "old-box")
         snap = _lib.read_json(_lib.machine_state_path())
-        snap["fingerprint"] = "deadbeef0000"
+        snap["fingerprint"] = "deadbeef0000"  # the file as another machine would have left it
+        snap["known"] = {"deadbeef0000": {"device_alias": "old-box", "os": "win32", "arch": "AMD64"}}
         _lib.atomic_write_json(_lib.machine_state_path(), snap)
         line = _lib.machine_check()
         self.assertIn("DEVICE CHANGE", line)
         self.assertIn("old-box", line)
+
+    def test_a_second_named_machine_keeps_both_and_both_are_quiet(self):
+        """A repo moving between a Windows box and a Linux box: once each is named, neither
+        is asked again, and naming the second keeps the first."""
+        from unittest import mock
+        with mock.patch.object(_lib, "machine_fingerprint", return_value="aaaaaaaaaaaa"):
+            self.run_cli("device", "win-box")
+        self.assertIn("DEVICE CHANGE", _lib.machine_check(), "an unnamed second machine is loud")
+        self.run_cli("device", "linux-box")
+        snap = _lib.read_json(_lib.machine_state_path())
+        self.assertEqual(snap["device_alias"], "linux-box")
+        self.assertEqual(snap["known"]["aaaaaaaaaaaa"]["device_alias"], "win-box")
+        self.assertEqual(snap["known"][_lib.machine_fingerprint()]["device_alias"], "linux-box")
+        self.assertIsNone(_lib.machine_check())
+        with mock.patch.object(_lib, "machine_fingerprint", return_value="aaaaaaaaaaaa"):
+            self.assertIsNone(_lib.machine_check(), "back on the first machine: still named")
+
+    def test_a_file_from_before_known_existed_keeps_its_device(self):
+        _lib.atomic_write_json(_lib.machine_state_path(), {
+            "fingerprint": "c0ffee000000", "os": "win32", "arch": "AMD64",
+            "python": "3.14.7", "device_alias": "old-win"})
+        self.run_cli("device", "new-linux")
+        known = _lib.read_json(_lib.machine_state_path())["known"]
+        self.assertEqual(known["c0ffee000000"],
+                         {"device_alias": "old-win", "os": "win32", "arch": "AMD64"})
 
 
 class TestRefreshWriteGating(StatectlCase):

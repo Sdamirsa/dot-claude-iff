@@ -348,6 +348,90 @@ class TestGitScope(GitCase):
         self.assertEqual(checkctl.check_secrets_placement().status, checkctl.OK)
 
 
+class TestSandboxRow(SecretsCase):
+    """Claude Code's Linux/macOS Bash sandbox writes only the project, temp and allowed
+    folders; the record root is a sibling, so the ritual's ingest and seal need it allowed."""
+
+    def setUp(self):
+        super().setUp()
+        from unittest import mock
+        self.user_dir = Path(self._tmp.name) / "claude-config"
+        self.user_dir.mkdir()
+        self.record.mkdir(parents=True, exist_ok=True)
+        files = [self.user_dir / "settings.json", self.root / ".claude" / "settings.json",
+                 self.root / ".claude" / "settings.local.json"]
+        patcher = mock.patch.object(checkctl, "_claude_settings_files", return_value=files)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.local = files[2]
+
+    def test_off_by_default(self):
+        result, _ = checkctl._doctor_sandbox()
+        self.assertEqual(result.status, checkctl.SKIP if os.name == "nt" else checkctl.OK)
+
+    @unittest.skipIf(os.name == "nt", "no Claude Code sandbox on native Windows")
+    def test_on_without_the_record_root_warns_and_names_the_line(self):
+        _lib.atomic_write_json(self.local, {"sandbox": {"enabled": True}})
+        result, fix = checkctl._doctor_sandbox()
+        self.assertEqual(result.status, checkctl.WARN, result.message)
+        self.assertIn("allowWrite", fix)
+        for entry in (str(self.record), str(self.record) + "/**", "//" + str(self.record).lstrip("/"),
+                      str(self.record.parent)):
+            _lib.atomic_write_json(self.local, {"sandbox": {"enabled": True,
+                                                            "filesystem": {"allowWrite": [entry]}}})
+            self.assertEqual(checkctl._doctor_sandbox()[0].status, checkctl.OK, entry)
+
+    @unittest.skipIf(os.name == "nt", "no Claude Code sandbox on native Windows")
+    def test_a_later_layer_turns_it_off_and_additional_directories_count(self):
+        _lib.atomic_write_json(self.user_dir / "settings.json", {"sandbox": {"enabled": True}})
+        self.assertEqual(checkctl._doctor_sandbox()[0].status, checkctl.WARN)
+        _lib.atomic_write_json(self.local, {"permissions": {"additionalDirectories": [str(self.record)]}})
+        self.assertEqual(checkctl._doctor_sandbox()[0].status, checkctl.OK)
+        _lib.atomic_write_json(self.local, {"sandbox": {"enabled": False}})
+        self.assertEqual(checkctl._doctor_sandbox()[0].status, checkctl.OK)
+
+
+class TestHookModesInGit(GitCase):
+    """A hook committed as 100644 (what a Windows checkout records for a new file) cannot
+    start on a Linux or macOS clone, and a PreToolUse hook that cannot start lets every call
+    through. Doctor reads git's index modes on EVERY OS, so the Windows side sees it first."""
+
+    def setUp(self):
+        super().setUp()
+        self.hooks = TestDoctor.install_hooks(self)
+
+    def test_hooks_committed_without_the_exec_bit_warn_on_every_os(self):
+        self.git("add", "--", ".claude/hooks", ".claude/settings.json")
+        # Every hook +x in the index first: on Windows (core.fileMode false) `git add` records
+        # a new file as 100644 whatever the disk says, so the start state is set explicitly.
+        scripts = [f".claude/hooks/{p.name}" for p in sorted(self.hooks.glob("*.sh"))]
+        self.git("update-index", "--chmod=+x", "--", *scripts)
+        self.assertEqual(checkctl._doctor_hook_scripts()[0].status, checkctl.OK)
+        self.git("update-index", "--chmod=-x", "--", ".claude/hooks/heartbeat.sh")
+        result, fix = checkctl._doctor_hook_scripts()
+        self.assertEqual(result.status, checkctl.WARN, result.message)
+        self.assertIn("heartbeat.sh", result.message)
+        self.assertIn("exec bit", result.message)
+        self.assertIn("git update-index --chmod=+x -- .claude/hooks/heartbeat.sh", fix)
+        self.git("update-index", "--chmod=+x", "--", ".claude/hooks/heartbeat.sh")
+        result, _ = checkctl._doctor_hook_scripts()
+        self.assertEqual(result.status, checkctl.OK, result.message)
+
+    def test_untracked_hooks_are_not_judged_by_git(self):
+        result, _ = checkctl._doctor_hook_scripts()
+        self.assertEqual(result.status, checkctl.OK, result.message)
+
+    @unittest.skipUnless(os.name == "posix", "the exec bit on disk is POSIX-only")
+    def test_not_executable_on_disk_fails_and_the_fix_also_names_git(self):
+        self.git("add", "--", ".claude/hooks")
+        self.git("update-index", "--chmod=-x", "--", ".claude/hooks/heartbeat.sh")
+        (self.hooks / "heartbeat.sh").chmod(0o644)
+        result, fix = checkctl._doctor_hook_scripts()
+        self.assertEqual(result.status, checkctl.FAIL)
+        self.assertIn("chmod +x", fix)
+        self.assertIn("git update-index --chmod=+x", fix)
+
+
 class TestOutsideGit(SecretsCase):
     def test_ignore_rows_skip_rather_than_fail(self):
         self.plant(".env", "CLAUDE_IFF_RECORD_ROOT=/elsewhere\n")
@@ -394,8 +478,8 @@ class TestRegistration(SecretsCase):
 
 ROW_RE = re.compile(r"^\[(OK  |WARN|FAIL|SKIP)\] (\S+)\s+(.*)$")
 DOCTOR_NAMES = {"python", "python3", "smart_app_control", "bash", "git", "config", "hooks", "hook_scripts", "gitattributes", "record_root",
-                "record_cloud_sync", "console", "heartbeat", "secrets_placement", "mode",
-                "phase", "ritual_ticket"}
+                "record_cloud_sync", "sandbox", "console", "heartbeat", "secrets_placement",
+                "mode", "phase", "ritual_ticket"}
 
 
 class TestDoctor(SecretsCase):
@@ -549,6 +633,10 @@ class TestDoctor(SecretsCase):
         self.assertIsNotNone(checkctl.cloud_sync_reason(Path("C:/Users/u/OneDrive - Org/p_claude_iff")))
         self.assertIsNotNone(checkctl.cloud_sync_reason(
             Path("/Users/u/Library/Mobile Documents/com~apple~CloudDocs/p_claude_iff")))
+        for linux in ("/home/u/Nextcloud/p_claude_iff", "/home/u/pCloudDrive/p_claude_iff",
+                      "/home/u/MEGAsync/p_claude_iff",
+                      "/run/user/1000/gvfs/google-drive:host=gmail.com,user=u/p_claude_iff"):
+            self.assertIsNotNone(checkctl.cloud_sync_reason(Path(linux)), linux)
         self.assertIsNone(checkctl.cloud_sync_reason(self.record))
 
     def test_console_must_bind_loopback(self):

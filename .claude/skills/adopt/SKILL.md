@@ -63,8 +63,9 @@ Also compute and report the record root, and warn if it looks cloud-synced:
 CLAUDE_PROJECT_DIR=<target> python3 <source>/.claude/tools/_lib.py --record-root
 ```
 
-If the printed path contains `Dropbox`, `OneDrive`, `iCloud`, or `Google Drive`, say so explicitly
-as a WARNING before the gate closes: a cloud-synced RECORD_ROOT defeats the point of an
+If the printed path contains `Dropbox`, `OneDrive`, `iCloud`, or `Google Drive` (on Linux also
+`Nextcloud`, `ownCloud`, `pCloudDrive`, `MEGAsync`, `Insync`, or a `gvfs/google-drive` mount),
+say so explicitly as a WARNING before the gate closes: a cloud-synced RECORD_ROOT defeats the point of an
 out-of-repo, out-of-git record (it gets synced somewhere else instead), and the user may want to
 override `policy.record_root` before the first capture ever writes.
 
@@ -76,6 +77,12 @@ And if `python3 --version` does not answer usefully (on many Windows boxes `pyth
 Microsoft Store stub), use `python` for every command in this skill AND tell the user so
 explicitly - the hooks' heredocs shell out to `python3`, so a stub there means the hooks
 silently do nothing until the mismatch is resolved.
+
+One Linux and macOS note. If the user runs Claude Code's sandbox (`/sandbox`), a sandboxed
+Bash command writes only the project, the temp folder and the folders its settings allow, and
+RECORD_ROOT is a sibling of the project: the ritual's ingest and seal fail there until the
+record root is in `sandbox.filesystem.allowWrite`. `doctor`'s `sandbox` row checks it and
+prints the settings line. Hooks run outside the sandbox, so capture works either way.
 
 Do not proceed on silence. If the user answers "Other", capture their wording verbatim.
 
@@ -159,6 +166,19 @@ state.
 has one, append the two rules it lacks. Without them Git for Windows (autocrlf=true) rewrites
 the hooks CRLF on the first checkout that touches them and bash cannot run them; `doctor`
 warns (`gitattributes` row) while the rule is missing.
+
+**The hooks' exec bit** (every install path). Claude Code runs each hook by its path, so on
+Linux and macOS a hook without its exec bit never starts. A PreToolUse hook that cannot start
+is a non-blocking error, so the policy gate is silently off. Copying file by file (the Write
+tool, a plain file copy, some unzip tools) drops the bit, and a Windows checkout records a new
+file as 100644, so the next Linux or macOS clone gets hooks it cannot run. After copying:
+
+- On Linux or macOS: `chmod +x <target>/.claude/hooks/*.sh`.
+- On every OS, when `<target>` is a git repository: record the bit in git, so every clone
+  gets it: `git -C <target> add --chmod=+x -- .claude/hooks/*.sh`. Windows keeps no exec bit
+  on disk, so git's index is the only place it can live there.
+
+`doctor`'s `hook_scripts` row checks both the disk (Linux and macOS) and git's index (every OS).
 
 **Visibility and the managed `.gitignore` block** (every install path: clone, fresh zip, kit).
 Record the Phase 2 answer in `<target>/.claude/config/memory.json` as `"visibility": "tracked"`
@@ -333,8 +353,10 @@ ask the user to open a new session in `<target>`, trust the hooks, and type `/pr
       what stamps `state/generators.json`, and generators run outside it leave the freshness
       ledger reading "has never run through the ritual" on every CHECK from day one. This one
       command compiles the map, builds the story feed and builds the console, in order.
-- [ ] **HOOKS-FIRE PROBE**: trigger a real event through the real hook and look for its effect:
-      `echo '{}' | bash <target>/.claude/hooks/heartbeat.sh`, then confirm
+- [ ] **HOOKS-FIRE PROBE**: trigger a real event through the real hook and look for its effect,
+      running the hook by its path as Claude Code does (`bash <script>` would start it even
+      without its exec bit, and so prove nothing about Linux or macOS):
+      `echo '{}' | <target>/.claude/hooks/heartbeat.sh`, then confirm
       `<target>/.claude/state/heartbeat.json` exists and is fresh, and ask the user to make one
       ordinary tool call so Claude Code itself fires a hook (project hooks require the user to
       trust them before Claude Code executes them at all, so "installed but silently not
@@ -388,7 +410,9 @@ For a `<target>` that already has `.claude/` installed:
      the source side) and do NOT overwrite; a file the target customized is the target's, this
      system never clobbers a customized file on upgrade.
 2. Apply the non-conflicting updates (the "missing in target" set) the same way Phase 3 does:
-   merge-never-overwrite, portable against `$CLAUDE_PROJECT_DIR`.
+   merge-never-overwrite, portable against `$CLAUDE_PROJECT_DIR`, and give every hook the
+   exec bit on disk and in git (Phase 3, "The hooks' exec bit"), the target's existing hooks
+   included: an install made on Windows may carry them as 100644.
 3. Once applied, update `system_version` in `<target>/.claude/config/registry.json` to match
    `<source>`'s value. `checkctl`'s registry lint warns loudly whenever `system_version` is
    behind what `<source>` ships, so an upgrade that skips this step leaves the warning firing

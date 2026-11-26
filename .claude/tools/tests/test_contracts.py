@@ -389,6 +389,10 @@ class TestPortability(FixtureCase):
         from pathlib import Path as P
         self.assertTrue(_lib.tilde(P.home() / "x" / "y").startswith("~/"))
         self.assertEqual(_lib.tilde("/opt/thing"), "/opt/thing")
+        self.assertEqual(_lib.tilde(P.home()), "~")
+        # a sibling whose name merely starts with the home folder's name is not under it
+        sibling = str(P.home()) + "2" + "/x"
+        self.assertEqual(_lib.tilde(sibling), sibling)
 
     def test_record_root_readable_from_dotenv(self):
         import os

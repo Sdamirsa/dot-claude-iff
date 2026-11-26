@@ -445,6 +445,148 @@ class AnchorAndSelftestTest(FixtureCase):
         self.assertEqual(os.environ.get("CLAUDE_IFF_RECORD_ROOT"), str(self.record))
 
 
+class ProjectSlugTest(FixtureCase):
+    """Claude Code names ~/.claude/projects/<slug> by turning every non-alphanumeric into '-':
+    a Linux project at .../my_repo sits as ...-my-repo. The old rule
+    converted only '/ . : \\' and so read nothing for any path with an underscore or a space."""
+
+    def test_every_non_alphanumeric_becomes_a_dash(self):
+        root = Path(self._tmp.name) / "my_repo v2"
+        root.mkdir()
+        slug = obsctl._project_slug(root)
+        self.assertTrue(slug.endswith("-my-repo-v2"), slug)
+        self.assertRegex(slug, r"\A[A-Za-z0-9-]+\Z")
+
+    def _ingest_from(self, dirname: str) -> str:
+        projects = Path(self._tmp.name) / "projects"
+        session = projects / dirname / "s1"
+        session.mkdir(parents=True)
+        (session / "t.jsonl").write_text(IngestTest._usage_line("m-1", 5, 7) + "\n")
+        self.write_config("observe", {**_lib.load_config("observe"), "ingest": {
+            "roots": [str(projects)], "copy_verbatim": False, "max_files_per_run": 0}})
+        rc, out = run(["ingest"])
+        self.assertEqual(rc, 0)
+        return out
+
+    def test_ingest_reads_the_alphanumeric_slug_dir(self):
+        out = self._ingest_from(obsctl._project_slug(self.root))
+        self.assertIn("files_scanned=1", out)
+        self.assertIn("tokens_output=7", out)
+
+    def test_ingest_still_reads_a_legacy_slug_dir(self):
+        out = self._ingest_from(obsctl._legacy_project_slug(self.root))
+        self.assertIn("files_scanned=1", out)
+
+
+class TwoMachinesTest(FixtureCase):
+    """One repo worked from two machines: each seals into its own record, and the committed
+    anchor and rollups must keep both machines' parts instead of the last writer's alone."""
+
+    def setUp(self):
+        super().setUp()
+        self.record_a = self.record
+        self.record_b = Path(self._tmp.name) / "other_machine_record"
+        self.anchor_path = self.root / ".claude-iff" / "obs" / "anchor.json"
+
+    def as_machine(self, fp: str, record: Path):
+        import os
+        from unittest import mock
+        os.environ["CLAUDE_IFF_RECORD_ROOT"] = str(record)
+        self.record = record
+        patcher = mock.patch.object(_lib, "machine_fingerprint", return_value=fp)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return patcher
+
+    def seal_one(self, date: str, session: str):
+        self.spool_event(session=session, _obs_ts=f"{date}T01:00:00Z",
+                         hook_event_name="SessionStart", session_id=session)
+        rc, _ = run(["seal"])
+        self.assertEqual(rc, 0)
+
+    def test_anchor_keeps_the_other_machines_chain_and_each_verifies_its_own(self):
+        d1, d2 = two_days_ago(), yesterday()
+        pa = self.as_machine("aaaaaaaaaaaa", self.record_a)
+        self.seal_one(d1, "win-1")
+        self.assertEqual(run(["anchor"])[0], 0)
+        pa.stop()
+        pb = self.as_machine("bbbbbbbbbbbb", self.record_b)
+        self.seal_one(d2, "linux-1")
+        rc, out = run(["anchor"])
+        self.assertEqual(rc, 0)
+        self.assertIn("sealed_elsewhere=1", out)
+        anchor = _lib.read_json(self.anchor_path)
+        self.assertEqual({(e["date"], e["machine"]) for e in anchor["chain"]},
+                         {(d1, "aaaaaaaaaaaa"), (d2, "bbbbbbbbbbbb")})
+        self.assertEqual((anchor["last_sealed_date"], anchor["machine"]), (d2, "bbbbbbbbbbbb"))
+        ok, warn, elsewhere = obsctl._verify_real_anchor_counts()
+        self.assertEqual((ok, warn, elsewhere), (True, False, 1))
+        pb.stop()
+        self.as_machine("aaaaaaaaaaaa", self.record_a)
+        self.assertEqual(obsctl._verify_real_anchor_counts(), (True, False, 1))
+        # A's own segment edited: A's verify fails; B's entry plays no part in that verdict.
+        seg = self.record_a / "segments" / f"{d1}.jsonl"
+        seg.chmod(0o644)
+        seg.write_text(seg.read_text() + "{}\n")
+        self.assertFalse(obsctl._verify_real_anchor_counts()[0])
+
+    def test_an_untagged_entry_is_kept_when_its_segment_is_elsewhere_and_claimed_when_here(self):
+        d1, d2 = two_days_ago(), yesterday()
+        self.as_machine("bbbbbbbbbbbb", self.record_b)
+        self.seal_one(d2, "linux-1")
+        legacy = [{"date": d1, "sha256": "0" * 64, "events": 3},
+                  {"date": d2, "sha256": "f" * 64, "events": 9}]
+        self.anchor_path.parent.mkdir(parents=True, exist_ok=True)
+        _lib.atomic_write_json(self.anchor_path, {"chain": legacy})
+        self.assertEqual(obsctl._verify_real_anchor_counts()[0], False,
+                         "an untagged entry whose segment IS here is checked, and this one lies")
+        self.assertEqual(run(["anchor"])[0], 0)
+        chain = _lib.read_json(self.anchor_path)["chain"]
+        self.assertIn({"date": d1, "sha256": "0" * 64, "events": 3}, chain, "kept untouched")
+        mine = [e for e in chain if e["date"] == d2]
+        self.assertEqual(len(mine), 1)
+        self.assertEqual(mine[0]["machine"], "bbbbbbbbbbbb")
+        self.assertEqual(obsctl._verify_real_anchor_counts(), (True, False, 1))
+
+    def test_same_day_rollups_sum_both_machines_parts(self):
+        day = yesterday()
+        pa = self.as_machine("aaaaaaaaaaaa", self.record_a)
+        self.seal_one(day, "win-1")
+        self.assertEqual(run(["rollup", "--date", day])[0], 0)
+        pa.stop()
+        pb = self.as_machine("bbbbbbbbbbbb", self.record_b)
+        self.seal_one(day, "linux-1")
+        self.seal_one(day, "linux-2")
+        rc, out = run(["rollup", "--date", day])
+        self.assertEqual(rc, 0)
+        self.assertIn("machines=2", out)
+        path = self.root / ".claude-iff" / "obs" / "rollups" / f"{day}.json"
+        r = _lib.read_json(path)
+        self.assertEqual((r["events"]["total"], r["sessions"]), (3, 3))
+        self.assertEqual(r["events"]["by_event"], {"SessionStart": 3})
+        self.assertEqual(set(r["machines"]), {"aaaaaaaaaaaa", "bbbbbbbbbbbb"})
+        # B rolls the day up again: its own part is replaced, A's stays.
+        self.assertEqual(run(["rollup", "--date", day])[0], 0)
+        self.assertEqual(_lib.read_json(path)["events"]["total"], 3)
+        pb.stop()
+        # the story feed reads the summed top level, one point per date
+        self.assertEqual(run(["story"])[0], 0)
+        feed = _lib.read_json(self.root / ".claude" / "state" / "story-feed.json")
+        self.assertEqual([p["date"] for p in feed["points"]].count(day), 1)
+
+    def test_a_rollup_without_machine_parts_is_replaced_whole(self):
+        day = yesterday()
+        path = self.root / ".claude-iff" / "obs" / "rollups" / f"{day}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _lib.atomic_write_json(path, {"date": day, "events": {"total": 99}, "sessions": 9})
+        self.as_machine("aaaaaaaaaaaa", self.record_a)
+        self.seal_one(day, "win-1")
+        self.assertEqual(run(["rollup", "--date", day])[0], 0)
+        r = _lib.read_json(path)
+        self.assertEqual((r["events"]["total"], r["sessions"], list(r["machines"])),
+                         (1, 1, ["aaaaaaaaaaaa"]))
+
+
 class AnalyzeNoopTest(FixtureCase):
     def test_default_provider_none_is_a_clean_noop(self):
         cfg = _lib.load_config("observe")

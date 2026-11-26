@@ -111,6 +111,21 @@ Control blocks uv-managed Python builds, and venvs built on them, as unsigned
 the Microsoft Store stub. `python3 .claude/tools/checkctl.py doctor`
 reports both, in its `smart_app_control` and `python3` rows.
 
+On Linux (tested on Ubuntu 26.04) and macOS, the distribution's `python3` and `bash` are
+enough. Claude Code runs each hook by its path under `sh -c`, so every `.claude/hooks/*.sh`
+needs its exec bit, on disk and in git. A hook added from Windows lands in git without it,
+and a hook that cannot start lets every tool call through, policy gate included. doctor's
+`hook_scripts` row checks the disk on Linux and macOS and git's index on every OS, and names
+the fix: `git update-index --chmod=+x -- .claude/hooks/*.sh`. If you run Claude Code's
+sandbox (`/sandbox`), allow the record root in `sandbox.filesystem.allowWrite`; doctor's
+`sandbox` row prints the line.
+
+**One repo, two machines** (say Windows and Linux): the record stays per machine, since
+RECORD_ROOT never syncs. The committed surfaces merge: each anchor chain entry and each
+rollup part names the machine that sealed it, each machine verifies only its own entries, and
+a day worked on both machines sums. Name each machine once with `python3
+.claude/tools/statectl.py device "<alias>"`; a named machine is not asked again.
+
 ## The daily shape
 
 ![The console beside Claude Code: half the screen watches, half works](reference/side-by-side.svg)

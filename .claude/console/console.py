@@ -376,8 +376,10 @@ def main(argv: list | None = None) -> int:
         pidfile.write_text(str(os.getpid()), encoding="utf-8")
 
     bound_host, bound_port = server.server_address[:2]
+    # flush: stdout is the record's console.log when session start launches this, and a
+    # redirected stdout is block-buffered, so the line never reached the log while it ran.
     print(f"CONSOLE serving http://{bound_host}:{bound_port}/ "
-          f"(http://{_lib.console_hostname()}:{bound_port}/console.html)")
+          f"(http://{_lib.console_hostname()}:{bound_port}/console.html)", flush=True)
 
     try:
         server.serve_forever()

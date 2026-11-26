@@ -1724,7 +1724,11 @@ LIFECYCLE_PHASES = _lib.LIFECYCLE_PHASES
 # Path fragments of the common sync clients (lowercased, posix form). A heuristic: an OK row
 # says "no marker found", never "not synced".
 CLOUD_SYNC_MARKERS = ("dropbox", "onedrive", "icloud", "google drive", "googledrive",
-                      "/mobile documents/", "/library/cloudstorage/")
+                      "/mobile documents/", "/library/cloudstorage/",
+                      # Linux clients: Nextcloud and ownCloud desktop, pCloud's FUSE drive,
+                      # MEGAsync, Insync, and GNOME Online Accounts' Google Drive mount.
+                      "nextcloud", "owncloud", "pclouddrive", "megasync", "insync",
+                      "/gvfs/google-drive")
 
 
 def _path_under(child: Path, parent: Path) -> bool:
@@ -1948,7 +1952,9 @@ def _doctor_hooks():
         parts = ([f"missing: {', '.join(missing)}"] if missing else []) + \
                 ([f"not executable: {', '.join(not_exec)}"] if not_exec else [])
         return (Result("hooks", FAIL, "wired hook script(s) cannot run - " + "; ".join(parts)),
-                "restore .claude/hooks/ from the kit; on Linux/macOS: chmod +x .claude/hooks/*.sh")
+                "restore .claude/hooks/ from the kit; on Linux/macOS: chmod +x .claude/hooks/*.sh, "
+                "then record the bit in git so every clone keeps it: git update-index "
+                "--chmod=+x -- .claude/hooks/*.sh")
     # A wired command that names no hook script must still find its program.
     import shutil
     absent = []
@@ -1984,10 +1990,31 @@ def _wired_hook_scripts() -> set:
     return out
 
 
+def _hook_index_modes() -> dict:
+    """{file name: git index mode} for the files git tracks directly under .claude/hooks/;
+    empty outside a git repository or when git cannot run. Read-only."""
+    try:
+        res = subprocess.run(["git", "ls-files", "-s", "--", ".claude/hooks"],
+                             cwd=str(_lib.project_root()), capture_output=True, text=True,
+                             timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if res.returncode != 0:
+        return {}
+    out = {}
+    for line in res.stdout.splitlines():
+        meta, _, path = line.partition("\t")
+        parts = meta.split()
+        if parts and path.startswith(".claude/hooks/") and path.count("/") == 2:
+            out[path.rsplit("/", 1)[1]] = parts[0]
+    return out
+
+
 def _doctor_hook_scripts():
     """Every hook script can run as written: LF line endings (bash reads a CR as part of the
-    command), a `#!` line, the exec bit where the OS reports one; and every script in hooks/ is
-    wired in settings.json (a helper is fine when another hook names it)."""
+    command), a `#!` line, the exec bit where the OS reports one and in git's index on every
+    OS; and every script in hooks/ is wired in settings.json (a helper is fine when another
+    hook names it)."""
     hooks_dir = _lib.claude_dir() / "hooks"
     if not hooks_dir.is_dir():
         return (Result("hook_scripts", FAIL, "no .claude/hooks/ folder"),
@@ -2001,6 +2028,14 @@ def _doctor_hook_scripts():
     wired = _wired_hook_scripts()
     named_by_hooks = b"".join(texts[n] for n in wired if n in texts)
     unwired = [n for n in texts if n not in wired and n.encode() not in named_by_hooks]
+    # The exec bit as git records it, on every OS. A hook added on Windows lands as 100644
+    # (no exec bit on disk there), and a Linux or macOS clone then cannot start it - and a
+    # PreToolUse hook that cannot start is a non-blocking error, so the policy gate is off.
+    modes = _hook_index_modes()
+    no_exec_git = sorted(n for n in texts if n in wired and n.endswith(".sh")
+                         and modes.get(n) == "100644")
+    git_fix = ("record the exec bit in git (any OS): git update-index --chmod=+x -- "
+               + " ".join(f".claude/hooks/{n}" for n in no_exec_git) + ", then commit")
     problems = ([f"CRLF line endings: {', '.join(crlf)}"] if crlf else []) + \
                ([f"no #! line: {', '.join(no_shebang)}"] if no_shebang else []) + \
                ([f"not executable: {', '.join(no_exec)}"] if no_exec else [])
@@ -2008,7 +2043,13 @@ def _doctor_hook_scripts():
         return (Result("hook_scripts", FAIL, "hook script(s) cannot run as written - "
                                              + "; ".join(problems)),
                 "restore .claude/hooks/ from the kit (LF endings: `git config core.autocrlf "
-                "false` before checkout); on Linux/macOS: chmod +x .claude/hooks/*.sh")
+                "false` before checkout); on Linux/macOS: chmod +x .claude/hooks/*.sh"
+                + (f"; {git_fix}" if no_exec_git else ""))
+    if no_exec_git:
+        return (Result("hook_scripts", WARN,
+                       f"committed without the exec bit: {', '.join(no_exec_git)} - a Linux or "
+                       f"macOS clone cannot start them, and a gate hook that cannot start lets "
+                       f"every call through"), git_fix)
     if unwired:
         return (Result("hook_scripts", WARN, f"hook file(s) present but never run: "
                                              f"{', '.join(unwired)}"),
@@ -2080,6 +2121,74 @@ def _doctor_cloud_sync():
                                                   f"verbatim prompts and file contents would upload"),
                 "point CLAUDE_IFF_RECORD_ROOT (repo-root .env) at a folder outside the synced tree")
     return Result("record_cloud_sync", OK, "no cloud-sync marker in the record root's path"), ""
+
+
+def _claude_settings_files() -> list:
+    """Claude Code's settings files, lowest precedence first (user, project, local, managed),
+    so a later file's `sandbox.enabled` wins. CLAUDE_CONFIG_DIR moves the user folder."""
+    root = _lib.project_root()
+    user_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude"))
+    files = [user_dir / "settings.json", root / ".claude" / "settings.json",
+             root / ".claude" / "settings.local.json"]
+    if sys.platform.startswith("linux"):
+        files.append(Path("/etc/claude-code/managed-settings.json"))
+    elif sys.platform == "darwin":
+        files.append(Path("/Library/Application Support/ClaudeCode/managed-settings.json"))
+    return files
+
+
+def _sandbox_allows(entry, target: Path) -> bool:
+    """True when a sandbox.filesystem.allowWrite (or additionalDirectories) entry covers
+    target. Lenient about spelling: ~, a // absolute prefix, a trailing /** and a path
+    relative to the project all read as the folder they name."""
+    text = str(entry or "").strip()
+    if not text:
+        return False
+    if text.startswith("//"):
+        text = text[1:]
+    text = re.sub(r"[/\\]\*\*?$", "", text)
+    path = Path(os.path.expanduser(text))
+    if not path.is_absolute():
+        path = _lib.project_root() / path
+    try:
+        path = path.resolve()
+    except OSError:
+        return False
+    return target == path or path in target.parents
+
+
+def _doctor_sandbox():
+    """Claude Code's Bash sandbox (bubblewrap on Linux, Seatbelt on macOS) lets a sandboxed
+    command write only the project, the temp folder and the folders its settings allow.
+    RECORD_ROOT is a sibling of the project, so with the sandbox on, the ritual's ingest and
+    seal (run through Bash) cannot write it. Hooks run outside the sandbox, so capture keeps
+    working either way. Native Windows has no sandbox."""
+    if os.name == "nt":
+        return Result("sandbox", SKIP, "Claude Code's sandbox does not run on native Windows"), ""
+    enabled, allowed = False, []
+    for path in _claude_settings_files():
+        data = _lib.read_json(path, None) if path.is_file() else None
+        if not isinstance(data, dict):
+            continue
+        box = data.get("sandbox") if isinstance(data.get("sandbox"), dict) else {}
+        if "enabled" in box:
+            enabled = bool(box["enabled"])
+        fs = box.get("filesystem") if isinstance(box.get("filesystem"), dict) else {}
+        allowed += [e for e in (fs.get("allowWrite") or []) if isinstance(e, str)]
+        perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
+        allowed += [e for e in (perms.get("additionalDirectories") or []) if isinstance(e, str)]
+    if not enabled:
+        return Result("sandbox", OK, "Claude Code's sandbox is off in the settings files"), ""
+    record = _lib.record_root().resolve()
+    if any(_sandbox_allows(e, record) for e in allowed):
+        return Result("sandbox", OK, "sandbox on, and the record root is writable from it"), ""
+    shown = _lib.tilde(record)
+    return (Result("sandbox", WARN, f"Claude Code's sandbox is on and the record root ({shown}) "
+                                    f"sits outside the project: the ritual's ingest and seal "
+                                    f"cannot write it from a sandboxed command"),
+            f'allow it in .claude/settings.local.json: "sandbox": {{"filesystem": '
+            f'{{"allowWrite": ["{shown}"]}}}} (the folder must exist first; any session '
+            f'start creates it)')
 
 
 def _doctor_console():
@@ -2185,7 +2294,8 @@ def _doctor_ritual_ticket():
 
 DOCTOR_ROWS = (
     _doctor_python, _doctor_python3, _doctor_smart_app_control, _doctor_bash, _doctor_git, _doctor_config, _doctor_hooks,
-    _doctor_hook_scripts, _doctor_gitattributes, _doctor_record_root, _doctor_cloud_sync, _doctor_console,
+    _doctor_hook_scripts, _doctor_gitattributes, _doctor_record_root, _doctor_cloud_sync,
+    _doctor_sandbox, _doctor_console,
     _doctor_heartbeat,
     _doctor_secrets, _doctor_mode, _doctor_phase, _doctor_ritual_ticket,
 )
