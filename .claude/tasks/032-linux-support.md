@@ -85,6 +85,11 @@ Round 3 (review of round 2):
 - ingest also reads sessions launched from a real subfolder of the project
 - moot: the round-1 `machine` field never left this machine (local commit, never pushed)
 
+Round 4 (CI on windows-latest, run 45862105840 on 2cde8a3): 2 errors plus the kit self-test.
+Pre-existing Windows bug: re-sealing a day replaced a 0444 segment, which Windows refuses
+("Access is denied"); POSIX needs only the directory writable. Fixed in `_seal_date` (Windows
+only) with a named test; a test also cleared the flag before deleting a sealed segment.
+
 Simulated the next ritual's PUBLISH on copies of the real anchor and record on this box: the
 16 Windows-sealed chain entries stay intact (before: the chain would have been rewritten empty).
 
@@ -97,6 +102,8 @@ Simulated the next ritual's PUBLISH on copies of the real anchor and record on t
 - [x] Round 2: independent review of the diff, then live re-check on this box (doctor,
       selftest, console stop/start, gate probe), done when: findings fixed or parked
 - [x] Round 3: review of round 2's diff, findings fixed with tests (969 passed)
+- [x] Round 4: CI green on ubuntu and windows for dev (62e7030), done when: `gh run` says success
+      (run 45863492170: both jobs success, 970 passed each)
 - [x] Name this device (the user picks the alias), done when: `statectl device` ran
       (amir-ubuntu26; known map holds sdami-win11 too)
 - [ ] Release v0.3.1-beta.2 through `/project-memory` (the user types it), done when: the
@@ -104,9 +111,9 @@ Simulated the next ritual's PUBLISH on copies of the real anchor and record on t
 
 ## Checkpoint
 
-- **Last completed:** rounds 1-3 fixed with tests, 969 passed on this box (2026-11-26)
-- **Next action:** push dev and watch CI on ubuntu + windows; then the user types
-  `/project-memory` and asks for release v0.3.1-beta.2
+- **Last completed:** rounds 1-4; dev 62e7030 green on CI (ubuntu + windows) (2026-11-26)
+- **Next action:** the user types `/project-memory` and asks for release v0.3.1-beta.2
+  (registry system_version, CITATION.cff, pin the Unreleased section, zips, tag, watch release.yml)
 - **State files:** this card; branch `dev` (local, tracking origin/dev); `git stash@{0}` holds
   the pointer event first written on main (re-set on dev, safe to drop)
 - **Updated:** 2026-11-26

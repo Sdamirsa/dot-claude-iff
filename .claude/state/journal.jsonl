@@ -289,3 +289,5 @@
 {"ts": "2026-11-26T13:40:01Z", "action": "pointer", "text": "Linux port round 2: review fixes applied (record id, rollup all dates, ingest boundary, ledger hash, doctor HEAD, sandbox Edit rules, cloud segments); next: full suite, commit, round-3 verify"}
 {"ts": "2026-11-26T16:40:19Z", "action": "note", "text": "device named 'amir-ubuntu26' (fp b30d355132ee, linux/x86_64)", "tags": ["device-change"]}
 {"ts": "2026-11-26T16:40:32Z", "action": "pointer", "text": "Linux port: 3 rounds committed on local dev (caacad0, c46578b, 7c17656), device named; next: push dev + watch CI (ubuntu+windows), then user types /project-memory: release v0.3.1-beta.2"}
+{"ts": "2026-11-26T16:57:58Z", "action": "pointer", "text": "Linux port: Windows seal fix pushed (62e7030); CI run 45863492170 watching; if green: user types /project-memory to release v0.3.1-beta.2"}
+{"ts": "2026-11-26T17:05:19Z", "action": "pointer", "text": "Linux port done on dev 62e7030 (CI green ubuntu+windows); next: USER types /project-memory and asks for release v0.3.1-beta.2"}
