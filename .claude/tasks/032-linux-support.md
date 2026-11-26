@@ -97,14 +97,15 @@ Simulated the next ritual's PUBLISH on copies of the real anchor and record on t
 - [x] Round 2: independent review of the diff, then live re-check on this box (doctor,
       selftest, console stop/start, gate probe), done when: findings fixed or parked
 - [x] Round 3: review of round 2's diff, findings fixed with tests (969 passed)
-- [ ] Name this device (the user picks the alias), done when: `statectl device` ran
+- [x] Name this device (the user picks the alias), done when: `statectl device` ran
+      (amir-ubuntu26; known map holds sdami-win11 too)
 - [ ] Release v0.3.1-beta.2 through `/project-memory` (the user types it), done when: the
       release run is green
 
 ## Checkpoint
 
 - **Last completed:** rounds 1-3 fixed with tests, 969 passed on this box (2026-11-26)
-- **Next action:** name this device `amir-ubuntu26` (the user's pick), then the user types
+- **Next action:** push dev and watch CI on ubuntu + windows; then the user types
   `/project-memory` and asks for release v0.3.1-beta.2
 - **State files:** this card; branch `dev` (local, tracking origin/dev); `git stash@{0}` holds
   the pointer event first written on main (re-set on dev, safe to drop)

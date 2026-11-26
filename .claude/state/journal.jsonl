@@ -287,3 +287,5 @@
 {"ts": "2026-11-26T13:18:27Z", "action": "task", "id": "032-linux-support", "title": "Linux support (Ubuntu 26) without breaking Windows", "status": "doing", "milestone": "M-0.3.1-beta.2"}
 {"ts": "2026-11-26T13:26:10Z", "action": "pointer", "text": "Linux port: fixes applied (uncommitted on dev); next: full suite, then round-2 independent review of git diff"}
 {"ts": "2026-11-26T13:40:01Z", "action": "pointer", "text": "Linux port round 2: review fixes applied (record id, rollup all dates, ingest boundary, ledger hash, doctor HEAD, sandbox Edit rules, cloud segments); next: full suite, commit, round-3 verify"}
+{"ts": "2026-11-26T16:40:19Z", "action": "note", "text": "device named 'amir-ubuntu26' (fp b30d355132ee, linux/x86_64)", "tags": ["device-change"]}
+{"ts": "2026-11-26T16:40:32Z", "action": "pointer", "text": "Linux port: 3 rounds committed on local dev (caacad0, c46578b, 7c17656), device named; next: push dev + watch CI (ubuntu+windows), then user types /project-memory: release v0.3.1-beta.2"}

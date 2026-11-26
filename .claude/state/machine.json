@@ -1,7 +1,19 @@
 {
-  "fingerprint": "c363ed8aade7",
-  "os": "win32",
-  "arch": "AMD64",
-  "python": "3.14.7",
-  "device_alias": "sdami-win11"
+  "fingerprint": "b30d355132ee",
+  "os": "linux",
+  "arch": "x86_64",
+  "python": "3.14.4",
+  "device_alias": "amir-ubuntu26",
+  "known": {
+    "b30d355132ee": {
+      "device_alias": "amir-ubuntu26",
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "c363ed8aade7": {
+      "device_alias": "sdami-win11",
+      "os": "win32",
+      "arch": "AMD64"
+    }
+  }
 }
