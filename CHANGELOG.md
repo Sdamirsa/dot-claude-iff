@@ -53,6 +53,10 @@ on Linux, and one repo moving between two machines, could show.
 - Smaller: `tilde()` no longer turns `/home/ann2/x` into `~2/x` when the home is `/home/ann`; the console's startup line
   reaches `console.log`; cloud-sync detection knows Nextcloud, ownCloud, pCloud, MEGAsync,
   Insync and GNOME's Google Drive mount.
+- The suite passes in an adopting project that has its own LICENSE at the root. `test_dist`
+  took a root LICENSE as the sign of the home repo and then looked for NOTICE and CREDITS.md
+  there; it now asks the same question every home-repo-only test asks
+  (`distribution.enabled`), and a test holds that.
 
 ## v0.3.1-beta.1 - 2026-11-20
 

@@ -33,12 +33,19 @@ _COMMIT = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=fa
            "commit", "-q", "--allow-empty", "-m"]
 
 
-def _home_repo() -> bool:
+def _home_repo(root: Path = REPO_ROOT) -> bool:
     """The repo running this suite is dot-claude-iff's own source (distribution.enabled true
     in its REAL memory.json). Tests of the committed zips, the workflows and release-flow.md
     are about that repo; in an adopting project those files are absent by design."""
-    cfg = _lib.read_json(REPO_ROOT / ".claude" / "config" / "memory.json", {}) or {}
+    cfg = _lib.read_json(root / ".claude" / "config" / "memory.json", {}) or {}
     return bool((cfg.get("distribution") or {}).get("enabled", False))
+
+
+def _system_files_home(root: Path = REPO_ROOT) -> Path:
+    """Where this system's own LICENSE, NOTICE and CREDITS.md live: the root of the home repo,
+    .claude/ of an adopted copy. A root LICENSE is not the signal: an adopting project has its
+    own, and it licenses that project, not this system."""
+    return root if _home_repo(root) else root / ".claude"
 
 
 def _git(root: Path, *args) -> subprocess.CompletedProcess:
@@ -324,7 +331,7 @@ class TestPayload(DistCase):
         # Where this suite runs: the home repo keeps the files at its root (with CITATION.cff);
         # an adopted copy, this suite included, carries them inside .claude/ and no citation.
         home = REPO_ROOT
-        where = home if (home / "LICENSE").is_file() else home / ".claude"
+        where = _system_files_home()
         self.assertIn("Apache License", (where / "LICENSE").read_text(encoding="utf-8")[:200])
         self.assertIn("Copyright 2026", (where / "NOTICE").read_text(encoding="utf-8"))
         if (home / "CITATION.cff").is_file():
@@ -917,8 +924,22 @@ class TestCredits(unittest.TestCase):
     at the root; a kit carries it inside .claude/."""
 
     def credits_path(self) -> Path:
-        home = REPO_ROOT if (REPO_ROOT / "LICENSE").is_file() else REPO_ROOT / ".claude"
-        return home / "CREDITS.md"
+        return _system_files_home() / "CREDITS.md"
+
+    def test_an_adopter_with_its_own_root_license_is_still_read_from_dot_claude(self):
+        """An adopting project that keeps its own LICENSE at the root (most do) made this suite
+        look for NOTICE and CREDITS.md at the root too, and three tests failed there."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".claude" / "config").mkdir(parents=True)
+            (root / "LICENSE").write_text("the adopter's own licence\n", encoding="utf-8")
+            for enabled, want in ((False, root / ".claude"), (True, root)):
+                with self.subTest(distribution_enabled=enabled):
+                    (root / ".claude" / "config" / "memory.json").write_text(
+                        json.dumps({"distribution": {"enabled": enabled}}), encoding="utf-8")
+                    self.assertEqual(_system_files_home(root), want)
+            (root / ".claude" / "config" / "memory.json").unlink()
+            self.assertEqual(_system_files_home(root), root / ".claude")
 
     def test_every_entry_has_a_url_a_licence_word_and_what_was_taken(self):
         path = self.credits_path()
