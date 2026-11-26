@@ -1724,12 +1724,13 @@ LIFECYCLE_PHASES = _lib.LIFECYCLE_PHASES
 # Path fragments of the common sync clients (lowercased, posix form). A heuristic: an OK row
 # says "no marker found", never "not synced".
 CLOUD_SYNC_MARKERS = ("dropbox", "onedrive", "icloud", "google drive", "googledrive",
-                      "/mobile documents/", "/library/cloudstorage/",
-                      # Linux clients, as whole path segments (a project merely named
-                      # nextcloud-app is not synced): Nextcloud and ownCloud desktop, pCloud's
-                      # FUSE drive, MEGA, Insync, and GNOME Online Accounts' Google Drive mount.
-                      "/nextcloud/", "/owncloud/", "/pclouddrive/", "/mega/", "/megasync/",
-                      "/insync/", "/gvfs/google-drive")
+                      "/mobile documents/", "/library/cloudstorage/")
+# Linux clients, matched as a folder ABOVE the record root whose name starts with the client
+# (a project merely named nextcloud-app is not synced; ~/Nextcloud2 and "ownCloud - u@host",
+# the folders extra accounts get, are): Nextcloud and ownCloud desktop, pCloud's FUSE drive,
+# MEGA, Insync, and GNOME Online Accounts' Google Drive mount.
+CLOUD_SYNC_FOLDERS = re.compile(r"/(nextcloud|owncloud|pclouddrive|mega|megasync|insync)"
+                                r"(?:[0-9]*|\s+-\s+[^/]*)/|/gvfs/google-drive")
 
 
 def _path_under(child: Path, parent: Path) -> bool:
@@ -1762,6 +1763,9 @@ def cloud_sync_reason(path: Path) -> str | None:
     for marker in CLOUD_SYNC_MARKERS:
         if marker in text:
             return f"its path contains '{marker.strip('/')}'"
+    m = CLOUD_SYNC_FOLDERS.search(text)
+    if m:
+        return f"its path contains '{m.group(0).strip('/')}'"
     redirected = _windows_documents_redirect()
     if redirected is not None:
         bases = [redirected]
@@ -2038,7 +2042,8 @@ def _doctor_hook_scripts():
     staged, committed = _hook_git_modes("index"), _hook_git_modes("HEAD")
     shell = [n for n in texts if n.endswith(".sh")]  # the same set the disk check reads
     no_exec_index = sorted(n for n in shell if staged.get(n) == "100644")
-    no_exec_head = sorted(n for n in shell if committed.get(n) == "100644" and n not in no_exec_index)
+    no_exec_head = sorted(n for n in shell if committed.get(n) == "100644"
+                          and staged.get(n) == "100755")  # truly fixed in the index, not yet committed
     no_exec_git = no_exec_index + no_exec_head
     git_fix = ("record the exec bit in git (any OS): "
                + (f"git update-index --chmod=+x -- "
@@ -2149,11 +2154,12 @@ def _claude_settings_files() -> list:
     return files
 
 
-def _sandbox_allows(entry, target: Path, base: Path | None = None) -> bool:
-    """True when a sandbox.filesystem.allowWrite (or additionalDirectories) entry covers
-    target. Lenient about spelling: ~, a // absolute prefix, a trailing /** and a relative
-    path (against `base`: the folder the entry's settings belong to) all read as the folder
-    they name."""
+def _sandbox_allows(entry, target: Path, bases=()) -> bool:
+    """True when a sandbox.filesystem.allowWrite, additionalDirectories or Edit/Write rule
+    path covers target. Lenient on purpose (the row only advises, and a false WARN sends the
+    user after a line they already have): ~, a // absolute prefix and a trailing /** read as
+    the folder they name, and a relative path counts when it covers target from ANY of
+    `bases` (the docs have placed it at the project root and at the settings file)."""
     text = str(entry or "").strip()
     if not text:
         return False
@@ -2161,13 +2167,16 @@ def _sandbox_allows(entry, target: Path, base: Path | None = None) -> bool:
         text = text[1:]
     text = re.sub(r"[/\\]\*\*?$", "", text)
     path = Path(os.path.expanduser(text))
-    if not path.is_absolute():
-        path = (base or _lib.project_root()) / path
-    try:
-        path = path.resolve()
-    except OSError:
-        return False
-    return target == path or path in target.parents
+    candidates = [path] if path.is_absolute() else \
+        [Path(b) / path for b in (bases or [_lib.project_root()])]
+    for cand in candidates:
+        try:
+            cand = cand.resolve()
+        except OSError:
+            continue
+        if target == cand or cand in target.parents:
+            return True
+    return False
 
 
 def _doctor_sandbox():
@@ -2178,32 +2187,31 @@ def _doctor_sandbox():
     working either way. Native Windows has no sandbox."""
     if os.name == "nt":
         return Result("sandbox", SKIP, "Claude Code's sandbox does not run on native Windows"), ""
-    enabled, allowed = False, []  # allowed: (entry, base folder for a relative entry)
-    user_settings = _claude_settings_files()[0]
+    enabled, allowed = False, []  # allowed: (entry, folders a relative entry may start from)
+    root = _lib.project_root()
     for path in _claude_settings_files():
         data = _lib.read_json(path, None) if path.is_file() else None
         if not isinstance(data, dict):
             continue
-        base = path.parent if path == user_settings else _lib.project_root()
+        bases = (root, path.parent)
         box = data.get("sandbox") if isinstance(data.get("sandbox"), dict) else {}
         if "enabled" in box:
             enabled = bool(box["enabled"])
         fs = box.get("filesystem") if isinstance(box.get("filesystem"), dict) else {}
-        allowed += [(e, base) for e in (fs.get("allowWrite") or []) if isinstance(e, str)]
+        allowed += [(e, bases) for e in (fs.get("allowWrite") or []) if isinstance(e, str)]
         perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
-        allowed += [(e, base) for e in (perms.get("additionalDirectories") or [])
+        allowed += [(e, bases) for e in (perms.get("additionalDirectories") or [])
                     if isinstance(e, str)]
-        # Edit/Write allow rules widen the sandbox's writable set too. Their path syntax:
-        # //abs is absolute, ~/x is home, /x is relative to the settings file, x to the project.
+        # Edit/Write allow rules widen the sandbox's writable set too. Path syntax: //abs is
+        # absolute, ~/x is home, /x and x are relative (project root or settings file).
         for rule in perms.get("allow") or []:
             m = re.fullmatch(r"\s*(?:Edit|Write)\((.+)\)\s*", rule) if isinstance(rule, str) else None
             if not m:
                 continue
             spec = m.group(1).strip()
             if spec.startswith("/") and not spec.startswith("//"):
-                allowed.append((spec.lstrip("/"), path.parent))
-            else:
-                allowed.append((spec, base))
+                spec = spec.lstrip("/")
+            allowed.append((spec, bases))
     if not enabled:
         return Result("sandbox", OK, "Claude Code's sandbox is off in the settings files"), ""
     record = _lib.record_root().resolve()

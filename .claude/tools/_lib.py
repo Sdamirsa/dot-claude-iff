@@ -344,36 +344,79 @@ def record_id(create: bool = False) -> str | None:
     is what is per machine (RECORD_ROOT never syncs), and unlike a user|host hash the id
     survives a renamed or DHCP-named host, and two records on one host (WSL beside Windows,
     a second clone) stay apart. Read-only callers pass create=False and get None when the
-    record has not written one yet."""
+    record has not written one yet.
+
+    An id that exists but does not read as 12 hex chars is never replaced: a fresh id would
+    turn this record's committed entries into another machine's and count its days twice.
+    The writer refuses instead (LibError) and names the file."""
+    import time
+    import uuid
     path = record_root() / "record-id"
 
     def read():
         try:
-            text = path.read_text(encoding="utf-8").strip()
-        except OSError:
+            text = path.read_text(encoding="utf-8-sig").strip().lower()  # -sig: an editor's BOM
+        except FileNotFoundError:
             return None
-        return text if re.fullmatch(r"[0-9a-f]{12}", text) else None
+        except OSError:
+            return ""
+        return text if re.fullmatch(r"[0-9a-f]{12}", text) else ""
 
     rid = read()
-    if rid or not create:
-        return rid
-    import uuid
+    if rid or (rid is None and not create):
+        return rid or None
+    if rid == "":
+        if not create:
+            return None
+        raise LibError(f"{tilde(path)} exists but holds no 12-hex record id; restore it from "
+                       f"git history of the anchor (the `record` its entries name) or delete it "
+                       f"to start a new record")
     ensure_dir(path.parent)
-    fresh = uuid.uuid4().hex[:12] + "\n"
+    # Publish the id complete or not at all: write a temp file, then link it into place, which
+    # fails when another writer got there first. A reader never sees a half-written id, and
+    # two racing writers end on ONE id.
+    tmp = path.with_name(f".record-id.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
     try:
-        # O_EXCL: when two writers race, exactly one id is created and both read it back.
-        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-    except FileExistsError:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            fh.write(uuid.uuid4().hex[:12] + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            pass
+        except OSError:  # a filesystem without hard links: exclusive create instead
+            try:
+                fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            except FileExistsError:
+                pass
+            else:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(tmp.read_text(encoding="utf-8"))
+                    fh.flush()
+                    os.fsync(fh.fileno())
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    for _ in range(20):  # the exclusive-create fallback has a brief empty window
         rid = read()
         if rid:
             return rid
-        atomic_write_text(path, fresh, durable=True)  # present but unreadable: replace it
-        return read()
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(fresh)
-        fh.flush()
-        os.fsync(fh.fileno())
-    return read()
+        time.sleep(0.05)
+    raise LibError(f"{tilde(path)} could not be read back as a record id")
+
+
+def restore_record_id(rid: str) -> str:
+    """Write a KNOWN id back to RECORD_ROOT/record-id: the one the committed anchor's entries
+    name and this record's segments match (obsctl recovers it when the file is lost)."""
+    if not re.fullmatch(r"[0-9a-f]{12}", str(rid or "")):
+        raise LibError(f"not a record id: {rid!r}")
+    path = record_root() / "record-id"
+    ensure_dir(path.parent)
+    atomic_write_text(path, rid + "\n", durable=True)
+    return rid
 
 
 def ensure_dir(path: Path) -> Path:

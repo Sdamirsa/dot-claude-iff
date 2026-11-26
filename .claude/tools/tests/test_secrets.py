@@ -661,7 +661,8 @@ class TestDoctor(SecretsCase):
         self.assertIsNotNone(checkctl.cloud_sync_reason(
             Path("/Users/u/Library/Mobile Documents/com~apple~CloudDocs/p_claude_iff")))
         for linux in ("/home/u/Nextcloud/p_claude_iff", "/home/u/pCloudDrive/p_claude_iff",
-                      "/home/u/MEGAsync/p_claude_iff",
+                      "/home/u/MEGAsync/p_claude_iff", "/home/u/Nextcloud2/GIT/p_claude_iff",
+                      "/home/u/ownCloud - u@cloud.example/p_claude_iff",
                       "/run/user/1000/gvfs/google-drive:host=gmail.com,user=u/p_claude_iff"):
             self.assertIsNotNone(checkctl.cloud_sync_reason(Path(linux)), linux)
         self.assertIsNone(checkctl.cloud_sync_reason(Path("/home/u/GIT/nextcloud-app_claude_iff")),

@@ -73,6 +73,27 @@ def _project_slug(root: Path) -> str:
     return re.sub(r"[^A-Za-z0-9]", "-", str(root.resolve()))
 
 
+def _names_project_subdir(folder: Path, suffix: str, depth: int = 0) -> bool:
+    """Whether `suffix` (a projects-dir name minus '<slug>-') is the slug of a real folder
+    below `folder`: walked one matching child at a time, so a sibling project (app-v2 beside
+    app) only matches when the project really holds a folder named v2. Symlinks are not
+    followed, and the walk stops at 16 levels."""
+    if depth > 16 or not suffix:
+        return False
+    try:
+        children = [c for c in folder.iterdir() if c.is_dir() and not c.is_symlink()]
+    except OSError:
+        return False
+    for child in children:
+        name = re.sub(r"[^A-Za-z0-9]", "-", child.name)
+        if suffix == name:
+            return True
+        if suffix.startswith(name + "-") and \
+                _names_project_subdir(child, suffix[len(name) + 1:], depth + 1):
+            return True
+    return False
+
+
 def _legacy_project_slug(root: Path) -> str:
     """The narrower slug this file used before (only '/', '.', ':' and '\\' converted). Ingest
     also accepts it, so a projects dir named that way by some Claude Code version is still
@@ -202,7 +223,8 @@ def cmd_ingest(args) -> int:
     cursors = _lib.read_json(paths["cursors"], {}) or {}
     tcursors = cursors.setdefault("transcripts", {})
 
-    slugs = tuple({_project_slug(_lib.project_root()), _legacy_project_slug(_lib.project_root())})
+    primary = _project_slug(_lib.project_root())
+    slugs = tuple({primary, _legacy_project_slug(_lib.project_root())})
     spool_path = paths["spool"] / "ingest.jsonl"
     seen_ids: set = set()  # dedupe by message_id across the WHOLE run, not just per file
     tokens = {"input": 0, "output": 0, "cache_read": 0, "cache_creation": 0}
@@ -218,8 +240,12 @@ def cmd_ingest(args) -> int:
             # <slug>--claude-worktrees-<x>), never a sibling whose name merely starts the same:
             # a bare prefix read /GIT/app-v2's transcripts (tokens AND verbatim copies) into
             # /GIT/app's record.
-            if not d.is_dir() or not any(d.name == s or d.name.startswith(s + "--claude-worktrees-")
-                                         for s in slugs):
+            # A session launched from a subfolder (<root>/backend) sits as <slug>-backend: read
+            # it when that suffix walks to a real folder of this project.
+            own = any(d.name == s or d.name.startswith(s + "--claude-worktrees-") for s in slugs)
+            if not own and d.name.startswith(primary + "-"):
+                own = _names_project_subdir(_lib.project_root(), d.name[len(primary) + 1:])
+            if not d.is_dir() or not own:
                 continue
             # rglob, NOT a top-level glob: subagent transcripts live nested under
             # <session-id>/subagents/agent-*.jsonl - in the source system 502 of 515
@@ -504,16 +530,17 @@ def cmd_rollup(args) -> int:
     anchor = _lib.read_json(_lib.iff_dir() / "obs" / "anchor.json", None)
     chain = anchor.get("chain") if isinstance(anchor, dict) else None
     legacy_mine = _legacy_chain_is_mine(chain or [], local_hashes)
+    me = _resolve_record(chain or [], local_hashes, create=bool(local_hashes))
     written = 0
     for date in dates:
-        written += _rollup_one(date, seg_dir, legacy_mine)
+        written += _rollup_one(date, seg_dir, legacy_mine, me)
     if not target:
         print(f"dates_rolled={len(dates)} written={written} unchanged={len(dates) - written}")
     _lib.print_verdict("OBS", True)
     return 0
 
 
-def _rollup_one(date: str, seg_dir: Path, legacy_mine: bool) -> int:
+def _rollup_one(date: str, seg_dir: Path, legacy_mine: bool, me) -> int:
     """Roll up one date into its committed file; 1 when the file was (re)written."""
     events = _lib.read_jsonl(seg_dir / f"{date}.jsonl")
     prices = (_lib.load_config("model-prices", {}) or {}).get("per_million_tokens", {}) or {}
@@ -548,7 +575,6 @@ def _rollup_one(date: str, seg_dir: Path, legacy_mine: bool) -> int:
     # top level, and the second machine's ritual no longer overwrites the first one's day.
     out_path = _lib.iff_dir() / "obs" / "rollups" / f"{date}.json"
     old = _lib.read_json(out_path, None)
-    me = _lib.record_id(create=bool(events))
     parts = _rollup_parts_to_keep(old, me, mine_has_events=bool(events), legacy_mine=legacy_mine)
     if events:
         parts[me] = {"events": {"total": len(events), "by_event": by_event, "errors": errors},
@@ -591,7 +617,10 @@ def _rollup_parts_to_keep(old, me, mine_has_events: bool, legacy_mine: bool) -> 
     if not isinstance(old, dict):
         return {}
     if isinstance(old.get("records"), dict):
-        return {str(k): v for k, v in old["records"].items() if str(k) != me and isinstance(v, dict)}
+        # "legacy" is the pre-upgrade writer's day; once that writer (this record, by the
+        # anchor's untagged chain) rolls the day up itself, its fresh part replaces it.
+        return {str(k): v for k, v in old["records"].items() if str(k) != me and isinstance(v, dict)
+                and not (str(k) == "legacy" and legacy_mine and mine_has_events)}
     legacy = {"events": old.get("events") if isinstance(old.get("events"), dict) else {},
               "sessions": old.get("sessions"),
               "tokens": old.get("tokens") if isinstance(old.get("tokens"), dict) else {}}
@@ -648,6 +677,22 @@ def _legacy_chain_is_mine(chain: list, local_hashes: dict) -> bool:
                and local_hashes.get(str(e.get("date"))) == e.get("sha256") for e in chain)
 
 
+def _resolve_record(chain: list, local_hashes: dict, create: bool):
+    """This record's id. When RECORD_ROOT/record-id is gone but the committed anchor names ONE
+    record whose entries match this record's segments, that record is this one: its id is
+    restored (create) or just used (read-only). A fresh id there would turn this record's
+    committed entries into another machine's and count every one of its days twice."""
+    rid = _lib.record_id(create=False)
+    if rid:
+        return rid
+    matches = {str(e["record"]) for e in chain if isinstance(e, dict) and e.get("record")
+               and local_hashes.get(str(e.get("date"))) == e.get("sha256")}
+    if len(matches) == 1:
+        rid = matches.pop()
+        return _lib.restore_record_id(rid) if create else rid
+    return _lib.record_id(create=True) if create else None
+
+
 def cmd_anchor(args) -> int:
     """Write .claude-iff/obs/anchor.json: a sha256 per sealed segment, chained by date.
 
@@ -664,16 +709,16 @@ def cmd_anchor(args) -> int:
     """
     paths = _lib.record_paths()
     local_hashes = _segment_hashes(paths)
-    me = _lib.record_id(create=bool(local_hashes))
+    out_path = _lib.iff_dir() / "obs" / "anchor.json"
+    old = _lib.read_json(out_path, None)
+    old_chain = [e for e in (old.get("chain") or [] if isinstance(old, dict) else [])
+                 if isinstance(e, dict)]
+    me = _resolve_record(old_chain, local_hashes, create=bool(local_hashes))
     local = [
         {"date": date, "sha256": digest,
          "events": len(_lib.read_jsonl(paths["segments"] / f"{date}.jsonl")), "record": me}
         for date, digest in sorted(local_hashes.items())
     ]
-    out_path = _lib.iff_dir() / "obs" / "anchor.json"
-    old = _lib.read_json(out_path, None)
-    old_chain = [e for e in (old.get("chain") or [] if isinstance(old, dict) else [])
-                 if isinstance(e, dict)]
     legacy_mine = _legacy_chain_is_mine(old_chain, local_hashes)
     kept = [e for e in old_chain
             if (e.get("record") and e["record"] != me) or (not e.get("record") and not legacy_mine)]
@@ -1489,41 +1534,66 @@ def _run_selftest_roundtrip() -> bool:
 def _verify_real_anchor() -> tuple:
     """Read-only check that the REAL, committed anchor's hashes match the REAL sealed
     segments on disk. Never writes anything. Returns (ok, warn)."""
-    ok, warn, _elsewhere = _verify_real_anchor_counts()
+    ok, warn, _elsewhere, _notes = _verify_real_anchor_counts()
     return ok, warn
 
 
 def _verify_real_anchor_counts() -> tuple:
-    """(ok, warn, sealed_elsewhere). Checked: every entry this record sealed - its own tagged
-    entries, and the untagged chain when `_legacy_chain_is_mine` says it is this record's (a
-    missing or changed segment there FAILS, as it always did). Another record's entries name
-    segments that live in that machine's record: counted, not checked, since a second
-    machine is not tampering. Never creates the record id."""
+    """(ok, warn, sealed_elsewhere, notes). Never writes, never creates the record id.
+
+    FAIL: an entry this record sealed - its own tagged entries, or the untagged chain when
+    `_legacy_chain_is_mine` says it is this record's - whose segment is missing or changed.
+    Counted, not checked: another record's entries, and untagged entries whose segment is not
+    in this record (they live in another machine's record; a second machine is not
+    tampering). WARN: what cannot be attributed - untagged entries whose segment IS here but
+    hashes differently while no untagged entry matches (another machine sealed the same day
+    before entries were tagged, or every one of this record's old segments changed), and a
+    record that has segments but no id the anchor can confirm."""
     anchor = _lib.read_json(_lib.iff_dir() / "obs" / "anchor.json", None)
     if anchor is None:
-        return True, True, 0  # nothing anchored yet is not a failure, just unverified
+        return True, True, 0, ["nothing anchored yet"]
     local_hashes = _segment_hashes(_lib.record_paths())
-    me = _lib.record_id(create=False)
     chain = [e for e in anchor.get("chain", []) if isinstance(e, dict)]
+    me = _resolve_record(chain, local_hashes, create=False)
     legacy_mine = _legacy_chain_is_mine(chain, local_hashes)
-    elsewhere = 0
+    elsewhere, unattributed = 0, []
     for entry in chain:
-        mine = (entry["record"] == me) if entry.get("record") else legacy_mine
-        if not mine:
-            elsewhere += 1
+        date = str(entry.get("date"))
+        if entry.get("record"):
+            if entry["record"] != me:
+                elsewhere += 1
+                continue
+        elif not legacy_mine:
+            if date in local_hashes:
+                unattributed.append(date)
+            else:
+                elsewhere += 1
             continue
-        if local_hashes.get(str(entry.get("date"))) != entry.get("sha256"):
-            return False, False, elsewhere
-    return True, False, elsewhere
+        if local_hashes.get(date) != entry.get("sha256"):
+            return False, False, elsewhere, [f"{date}: segment missing or changed"]
+    notes = []
+    if unattributed:
+        notes.append(f"{len(unattributed)} untagged entr{'y' if len(unattributed) == 1 else 'ies'} "
+                     f"({', '.join(unattributed[:3])}) differ from this record's segment for the "
+                     f"same day: another machine sealed it before entries were tagged, or this "
+                     f"record's segment changed")
+    tagged = any(e.get("record") for e in chain)
+    if local_hashes and me is None and tagged:
+        notes.append("this record has sealed segments but no record-id, and no anchor entry "
+                     "matches them")
+    return True, bool(notes), elsewhere, notes
 
 
 def cmd_selftest(args) -> int:
     roundtrip_ok = _run_selftest_roundtrip()
-    anchor_ok, warn, elsewhere = _verify_real_anchor_counts()
+    anchor_ok, warn, elsewhere, notes = _verify_real_anchor_counts()
     ok = roundtrip_ok and anchor_ok
-    note = f" ({elsewhere} chain entr{'y' if elsewhere == 1 else 'ies'} sealed on another machine, not checkable here)" if elsewhere else ""
+    note = (f" ({elsewhere} chain entr{'y' if elsewhere == 1 else 'ies'} sealed on another "
+            f"machine, not checkable here)") if elsewhere else ""
     print(f"selftest: roundtrip={'ok' if roundtrip_ok else 'FAIL'} "
-          f"real_anchor_verify={'ok' if anchor_ok else 'FAIL'}{' (warn: nothing anchored yet)' if warn else ''}{note}")
+          f"real_anchor_verify={'ok' if anchor_ok else 'FAIL'}{note}")
+    for line in notes:
+        print(f"  {'warn' if anchor_ok else 'fail'}: {line}")
     _lib.print_verdict("OBS", ok, warn and ok)
     return 0 if ok else 1
 
@@ -1540,7 +1610,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--date", help="seal only this UTC date (default: every date before today)")
 
     rp = sub.add_parser("rollup", help="segments -> .claude-iff/obs/rollups/<date>.json")
-    rp.add_argument("--date", help="UTC date to roll up (default: today)")
+    rp.add_argument("--date", help="one UTC date to roll up (default: every date this record has sealed)")
 
     sub.add_parser("anchor", help="sealed segments -> .claude-iff/obs/anchor.json (tamper evidence)")
 
@@ -1567,7 +1637,12 @@ COMMANDS = {
 
 def main(argv: list | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return COMMANDS[args.command](args)
+    try:
+        return COMMANDS[args.command](args)
+    except _lib.LibError as exc:  # a refusal (e.g. an unreadable record-id) says why, no traceback
+        print(f"obsctl {args.command}: {exc}")
+        _lib.print_verdict("OBS", False)
+        return 1
 
 
 if __name__ == "__main__":

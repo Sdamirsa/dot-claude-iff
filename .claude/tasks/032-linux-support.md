@@ -63,22 +63,49 @@ changelog's Unreleased section names each fix.
    block-buffered into a file); cloud-sync markers knew no Linux client.
 9. Docs: README requirements and the adopt skill are Windows-centric; add Linux notes.
 
+## Rounds 2 and 3 (independent reviews of each round's diff, /code-review high)
+
+Round 2 (review of round 1), each finding reproduced as a test first:
+- a user|host fingerprint drifts (DHCP or container hostnames) and collides: anchor entries
+  and rollup parts now name the RECORD, a random id in RECORD_ROOT/record-id
+- an untagged (pre-upgrade) chain is ONE record's whole chain: claimed only by a matching
+  segment hash, never by date alone; a legacy rollup from the other machine is kept as a part
+- pre-existing: the ritual's rollup rolled up today, which seal never seals, so every rollup
+  since 2026-08-26 held zero events; rollup now covers every sealed day, writing only changes
+- pre-existing: ingest read sibling projects by bare prefix (tokens and verbatim copies)
+- found while the review ran: the generator ledger hashed absolute paths, raw CRLF bytes and
+  __pycache__, so a stamp from one checkout read stale in every other
+- doctor reads HEAD too; sandbox counts Edit/Write rules; cloud markers are folder segments
+
+Round 3 (review of round 2):
+- an untagged entry that differs from a segment here is a WARN, never a silent pass
+- a lost or BOM'd record-id is recovered from the anchor by hash, an unreadable one refused,
+  creation is link-based (racing writers end on one id); `obsctl` reports a refusal cleanly
+- a kept "legacy" rollup part is dropped once its own record rolls the day up
+- ingest also reads sessions launched from a real subfolder of the project
+- moot: the round-1 `machine` field never left this machine (local commit, never pushed)
+
+Simulated the next ritual's PUBLISH on copies of the real anchor and record on this box: the
+16 Windows-sealed chain entries stay intact (before: the chain would have been rewritten empty).
+
 ## Plan
 
 - [x] Fix 1 to 8 with tests, done when: the suite passes and each fix has a named test
       (ProjectSlugTest, TwoMachinesTest, TestDeviceIdentity x2, TestHookModesInGit,
       TestSandboxRow, test_tilde_display_form, test_cloud_sync_markers)
 - [x] Docs and CHANGELOG Unreleased, done when: README, adopt skill and CHANGELOG name them
-- [ ] Round 2: independent review of the diff, then live re-check on this box (doctor,
+- [x] Round 2: independent review of the diff, then live re-check on this box (doctor,
       selftest, console stop/start, gate probe), done when: findings fixed or parked
+- [x] Round 3: review of round 2's diff, findings fixed with tests (969 passed)
 - [ ] Name this device (the user picks the alias), done when: `statectl device` ran
 - [ ] Release v0.3.1-beta.2 through `/project-memory` (the user types it), done when: the
       release run is green
 
 ## Checkpoint
 
-- **Last completed:** fixes 1-5, 7, 8 with tests; README, adopt skill, CHANGELOG (2026-11-26)
-- **Next action:** full suite, then round 2 (independent review of `git diff`)
+- **Last completed:** rounds 1-3 fixed with tests, 969 passed on this box (2026-11-26)
+- **Next action:** name this device `amir-ubuntu26` (the user's pick), then the user types
+  `/project-memory` and asks for release v0.3.1-beta.2
 - **State files:** this card; branch `dev` (local, tracking origin/dev); `git stash@{0}` holds
   the pointer event first written on main (re-set on dev, safe to drop)
 - **Updated:** 2026-11-26
@@ -87,7 +114,7 @@ changelog's Unreleased section names each fix.
 
 | Id | Date | Question | Options | Recommendation | Blocks |
 |----|------|----------|---------|-----------------|--------|
-| - | 2026-11-26 | Alias for this Linux machine | free text | ask before the release | device step |
+| - | 2026-11-26 | Alias for this Linux machine | free text | answered: amir-ubuntu26 | device step |
 
 ## Outcome
 

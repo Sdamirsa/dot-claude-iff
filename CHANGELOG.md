@@ -27,7 +27,9 @@ on Linux, and one repo moving between two machines, could show.
   keeps the other record's entries instead of replacing the whole chain, and `obsctl selftest`
   checks only this record's entries; on the second machine it failed before. A chain written
   before this release stays strict on the machine that wrote it, so a deleted segment there
-  still fails. A day's rollup keeps one part per record and sums them, so the second
+  still fails, and an entry that cannot be attributed to either machine is a WARN. A lost
+  `record-id` is recovered from the anchor's matching entries rather than replaced, so a
+  machine's days are never counted twice. A day's rollup keeps one part per record and sums them, so the second
   machine's ritual no longer overwrites the first one's day. `statectl device` remembers every
   machine it named, so switching between two named machines no longer asks for a name.
 - The ritual's rollups count again. `seal` seals only days before today, but the ritual's
