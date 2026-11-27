@@ -60,7 +60,7 @@ the same eight points; it is the acceptance test here.
    `TASK.md`; edit only the files its Owns section lists; commit often, never push; never edit
    `TASK.md`; write `DONE.md` (`# DONE`, `summary:`, `tests:`) or `BLOCKED.md` with the
    question, then stop; never run the end-of-session rituals or commit state files. The
-   SessionStart hook prints a WORKTREE SESSION block in that context (extrct_private has a
+   SessionStart hook prints a WORKTREE SESSION block in that context (an adopter project has a
    first version of this since 2026-10-29; upstream it).
 6. **Reviewer section in CLAUDE.md** (E7), applied in the main checkout when `.cview/` exists:
    REVIEW messages arrive in this terminal; run `/code-review main...worktree-<task>`; decide
@@ -116,7 +116,7 @@ text.
 | 8 end-of-turn reminder | `heartbeat.sh` (the Stop hook) emits one `systemMessage` line while TASK.md is open and neither DONE.md nor BLOCKED.md exists; never `decision: block` | the real-worktree test |
 
 **One departure.** A worker keeps write access to its COPY of the protected tree (hooks,
-tools, config). extrct_private denies it; here it stays open, because this repo's own builders
+tools, config). An adopter project denies it; here it stays open, because this repo's own builders
 already edit hooks and tools in their dispatch worktrees and the lead reviews the diff before
 `accept` merges it. Under Cview the main session's `/code-review` plays the same role. What a
 worker cannot do: run `dispatch` or `accept`, write `.claude/state/` (handshakes/ excepted),

@@ -41,8 +41,8 @@ generators registered or they rot)?
   graphify, import graph in `.claude/`, `docs/`, `Project-log.jsonl`, proposals. Measured:
   scout grep, 2026-11-04.
 - This repo has no `src/`; the equivalent is `.claude/tools/` (32 `.py`, 7 `.sh` hooks,
-  107 `.json`, 51 `.md`, 14 `.html`). `extrct_private` has no `src/` either (checked
-  `../extrct_private/src`). A "src graph" must be a configurable scope, not a hard-coded path.
+  107 `.json`, 51 `.md`, 14 `.html`). An adopter project has no `src/` either (checked
+  its root). A "src graph" must be a configurable scope, not a hard-coded path.
 
 ### What graphify is (as of 2026-11-02, v0.4.x line)
 
@@ -214,7 +214,7 @@ Credit for graphify goes in `CREDITS.md` (proposal PR-16) the day the generator 
 ## Open threads
 
 - Extraction confirmed on this repo (section "Measured" above); still to run once on
-  `extrct_private` to see a non-`.claude` codebase and its node count before fixing the
+  an adopter project to see a non-`.claude` codebase and its node count before fixing the
   snippet budget and the per-node cap.
 - Permission: decide whether the ritual may run `uvx --from graphifyy graphify ...` from an
   agent session (a settings permission rule for that argv) or whether `build` stays a

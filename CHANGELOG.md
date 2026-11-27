@@ -57,6 +57,8 @@ on Linux, and one repo moving between two machines, could show.
   took a root LICENSE as the sign of the home repo and then looked for NOTICE and CREDITS.md
   there; it now asks the same question every home-repo-only test asks
   (`distribution.enabled`), and a test holds that.
+- `/code-walk` no longer carries an `UPSTREAM.md`: the skill is the maintainer's own work and
+  names no source project.
 
 ## v0.3.1-beta.1 - 2026-11-20
 
@@ -74,8 +76,7 @@ maintainer after the run.
   diagram lacks.
 - The skill is self-contained in `.claude/skills/code-walk/` (standard library only) and
   costs the agent's context nothing until typed: its description is not loaded and
-  `CLAUDE.md` does not mention it. Adapted from the maintainer's own vllmme project;
-  `UPSTREAM.md` in the folder records what was kept, changed and left out.
+  `CLAUDE.md` does not mention it. The maintainer's own work.
 
 ## v0.3.0-beta.2 - 2026-11-10
 

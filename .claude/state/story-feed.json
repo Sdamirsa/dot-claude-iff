@@ -342,7 +342,7 @@
       "date": "2026-11-08",
       "t_tokens_cum": 202669,
       "kind": "decision",
-      "text": "Beta.1 review rulings: (1) statectl dispatch/accept refuse when .cview/ exists at the repo root; (2) Cview bar relaxed to eight PASS after the kit's own fixes, verified in the fix round, not a release gate; (3) items 1, 5, 6 count as evidenced by this repo's history, only the plain-words ritual refusal, the deploy-phase proposal reflex and the three sub-agent denials run live; (4) one fix card for PR-12/17/18/19/20 plus checklist wording, done by the lead; (5) the extrct_private upgrade runs once and may fail - a fail goes to known limits and the criterion moves to the stable tag",
+      "text": "Beta.1 review rulings: (1) statectl dispatch/accept refuse when .cview/ exists at the repo root; (2) Cview bar relaxed to eight PASS after the kit's own fixes, verified in the fix round, not a release gate; (3) items 1, 5, 6 count as evidenced by this repo's history, only the plain-words ritual refusal, the deploy-phase proposal reflex and the three sub-agent denials run live; (4) one fix card for PR-12/17/18/19/20 plus checklist wording, done by the lead; (5) the adopter project's upgrade runs once and may fail - a fail goes to known limits and the criterion moves to the stable tag",
       "ref": ""
     },
     {

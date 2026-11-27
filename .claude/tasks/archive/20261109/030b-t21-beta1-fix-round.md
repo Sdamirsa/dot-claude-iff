@@ -27,7 +27,7 @@ be cut with the checklist and the kit agreeing.
   model (PR-12).
 - `mapctl.cap_boxes`: a fold whose members are all planned (lazy) cards is itself lazy, so an
   adopter with many planned cards gets a WARN, not a blocked spec; test in
-  `test_architecture.py` (PR-22, reference patch in extrct_private's mapctl.py).
+  `test_architecture.py` (PR-22, reference patch in an adopter project's mapctl.py).
 - `docs/alpha-test-checklist.md`: "refuses in one line" reads "refuses with a one-line
   reason"; item 10's first-prompt box allows reading TASK.md; item 10's Cview box reads
   "eight PASS after the kit's own fixes"; items 1, 5, 6 move to "Already evidenced" with the

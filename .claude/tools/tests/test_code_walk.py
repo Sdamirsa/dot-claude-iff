@@ -142,8 +142,7 @@ class BuildAndDiff(unittest.TestCase):
         """A handoff is the builder's envelope and the resume note; the walk's note is not one."""
         for path in [WALK_PY, *SKILL_DIR.glob("*.md"), *SCRIPTS.glob("*.py")]:
             text = path.read_text(encoding="utf-8").lower()
-            if path.name != "UPSTREAM.md":
-                self.assertNotIn("hand-off", text, path.name)
+            self.assertNotIn("hand-off", text, path.name)
             self.assertNotIn("handoff", text, path.name)
 
     def test_a_crlf_checkout_of_an_unchanged_file_is_not_a_change(self):
