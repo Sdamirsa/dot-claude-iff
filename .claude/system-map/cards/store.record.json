@@ -5,7 +5,7 @@
   "package": null,
   "title": "Record root",
   "path": null,
-  "description": "RECORD_ROOT: raw capture, sealed raw, segments, transcripts, analysis, vault - sibling folder, out of git.",
+  "description": "RECORD_ROOT: raw capture, sealed raw, segments, transcripts, analysis, vault - sibling folder, out of git.  Holds `record-id`, a random 12-hex id naming this record in the anchor and rollups.",
   "reads": [],
   "writes": [],
   "invokes": [],

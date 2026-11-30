@@ -1,9 +1,9 @@
 {
   "run_id": "20261130T124809Z-3a81e2",
   "started": "2026-11-30T12:48:09Z",
-  "status": "running",
+  "status": "done",
   "phase": "publish",
-  "step": "obs_anchor",
+  "step": null,
   "phases": {
     "check": {
       "status": "WARN",
@@ -241,10 +241,11 @@
       ]
     }
   },
-  "last_completed": "2026-11-20T13:01:31Z",
-  "updated": "2026-11-30T12:54:43Z",
+  "last_completed": "2026-11-30T14:58:41Z",
+  "updated": "2026-11-30T14:58:41Z",
   "invoked_by": "user-ticket",
   "ticket_ts": "2026-11-30T12:48:06Z",
   "ticket_skill": "project-memory",
-  "ticket_session": "86b232ac-b356-4c9d-afd0-1d577cd10b88"
+  "ticket_session": "86b232ac-b356-4c9d-afd0-1d577cd10b88",
+  "ticket_consumed": "2026-11-30T12:48:06Z"
 }

@@ -5,7 +5,7 @@
   "package": null,
   "title": "Daily rollups",
   "path": ".claude-iff/obs/rollups",
-  "description": "Daily allowlisted totals only, committed in-repo (the iff test).",
+  "description": "Daily allowlisted totals only, committed in-repo (the iff test).  One part per record under `records`, summed at top level.",
   "reads": [],
   "writes": [],
   "invokes": [],

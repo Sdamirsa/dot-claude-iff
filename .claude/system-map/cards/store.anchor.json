@@ -5,7 +5,7 @@
   "package": null,
   "title": "Seal anchor",
   "path": ".claude-iff/obs/anchor.json",
-  "description": "SHA-256 chain over sealed segments; tamper evidence for the record.",
+  "description": "SHA-256 chain over sealed segments; tamper evidence for the record.  Each entry names the record that sealed it; the writer keeps other records' entries.",
   "reads": [],
   "writes": [],
   "invokes": [],

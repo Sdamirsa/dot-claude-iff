@@ -1,6 +1,6 @@
 # Task: Linux support (Ubuntu 26) without breaking Windows
 
-_Created 2026-11-26 · Status: doing_
+_Created 2026-11-26 · Status: done (2026-11-30)_
 
 Milestone: M-0.3.1-beta.2
 
@@ -106,15 +106,14 @@ Simulated the next ritual's PUBLISH on copies of the real anchor and record on t
       (run 45863492170: both jobs success, 970 passed each)
 - [x] Name this device (the user picks the alias), done when: `statectl device` ran
       (amir-ubuntu26; known map holds sdami-win11 too)
-- [ ] Release v0.3.1-beta.2 through `/project-memory` (the user types it), done when: the
-      release run is green
+- [x] Release v0.3.1-beta.2 through `/project-memory` (the user types it), done when: the
+      release run is green (CI 46437405296 on 9eb14ac, then release run 46438384760: both
+      OS and the publish job success; published as a pre-release with both zips)
 
 ## Checkpoint
 
-- **Last completed:** rounds 1-4; cleanup e8fbb77 (code-walk UPSTREAM.md removed, private repo
-  names scrubbed, superseded beta handoff doc removed) green on CI, run 46000536020
-- **Next action:** the release, in progress in the ritual the user opened 2026-11-30
-  (registry system_version, CITATION.cff, pin the Unreleased section, zips, tag, watch release.yml)
+- **Last completed:** v0.3.1-beta.2 published (tag on 9eb14ac, release run 46438384760)
+- **Next action:** none; closed
 - **State files:** this card; dev at e8fbb77, equal to origin/dev; no stash
 - **Updated:** 2026-11-30
 
@@ -125,4 +124,9 @@ Simulated the next ritual's PUBLISH on copies of the real anchor and record on t
 | - | 2026-11-26 | Alias for this Linux machine | free text | answered: amir-ubuntu26 | device step |
 
 ## Outcome
+
+Shipped as v0.3.1-beta.2 (pre-release from `dev`, 2026-11-30): every finding of rounds 1-4
+fixed with a test, plus the LF pin from a parallel session and the private-name cleanup.
+Recorded in `.claude/Project-log.jsonl` (the 2026-11-26 Linux deliverable and the 2026-11-30
+milestone). Not tested on a real machine: macOS, and Claude Code's Linux sandbox switched on.
 

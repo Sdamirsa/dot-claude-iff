@@ -10,13 +10,13 @@ own id, and the anchor and the daily rollups merge per record instead of overwri
 
 ## Active tasks
 
-- `032-linux-support` (doing): every fix landed; its last item is this release, and the card
-  closes once release.yml reports green.
+- None. `032-linux-support` closed and archived: v0.3.1-beta.2 published (release run
+  46438384760 green on both OS).
 
 ## Next steps
 
-1. Confirm the release run (`gh run list --workflow=release --limit 1`). release.yml publishes
-   betas with `--latest=false`; marking beta.2 latest is the maintainer's call (PR-30).
+1. Latest still points at beta.1: release.yml publishes betas with `--latest=false`. Marking
+   beta.2 latest is the maintainer's call (`gh release edit v0.3.1-beta.2 --latest`, PR-30).
 2. First ritual on the Windows box: expect the old rollup files to be rewritten with real
    numbers, and `obsctl selftest` to report the Linux entries as sealed elsewhere, not FAIL.
 3. Write the first real walk: `python3 .claude/skills/code-walk/walk.py note v0.3.1-beta.2

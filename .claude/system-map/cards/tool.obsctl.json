@@ -5,7 +5,7 @@
   "package": null,
   "title": "Obsctl",
   "path": ".claude/tools/obsctl.py",
-  "description": "",
+  "description": "obsctl.py - the observation engine: ingest, seal, rollup, anchor, report. Records are per-RECORD: anchor chain entries carry the `record` (RECORD_ROOT/record-id) that sealed them, the anchor writer keeps other records' entries, rollups keep one part per record and sum them, and selftest checks only this record's entries.",
   "reads": [
     "config.observe",
     "config.model-prices",

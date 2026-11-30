@@ -5,7 +5,7 @@
   "package": null,
   "title": "Machine identity",
   "path": ".claude/state/machine.json",
-  "description": "Device identity: a salted fingerprint (sha256 of user|host, truncated to 12 hex chars) plus a human-chosen alias. No username or hostname is stored. Single writer: `statectl.py device`; the session-start hook only reads and nags via `_lib.machine_check()`.",
+  "description": "Device identity: a salted fingerprint (sha256 of user|host, truncated to 12 hex chars) plus a human-chosen alias. No username or hostname is stored. Single writer: `statectl.py device`; the session-start hook only reads and nags via `_lib.machine_check()`.  A `known` map keeps every named machine by fingerprint, so a repo moving between machines stays named; machine_check() honours it.",
   "reads": [],
   "writes": [],
   "invokes": [],

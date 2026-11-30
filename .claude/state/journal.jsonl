@@ -293,3 +293,6 @@
 {"ts": "2026-11-26T17:05:19Z", "action": "pointer", "text": "Linux port done on dev 62e7030 (CI green ubuntu+windows); next: USER types /project-memory and asks for release v0.3.1-beta.2"}
 {"ts": "2026-11-27T12:39:56Z", "action": "pointer", "text": "cleanup committed (private names scrubbed, code-walk UPSTREAM.md and superseded beta handoff doc removed); watch CI on dev, then USER types /project-memory release v0.3.1-beta.2"}
 {"ts": "2026-11-30T12:54:28Z", "action": "pointer", "text": "release v0.3.1-beta.2 in this ritual: PUBLISH, commit, push dev, CI, tag, watch release.yml; then archive 032-linux-support"}
+{"ts": "2026-11-30T14:29:20Z", "action": "task", "id": "032-linux-support", "status": "done"}
+{"ts": "2026-11-30T14:58:41Z", "action": "note", "text": "ritual complete (20261130T124809Z-3a81e2) v0.3.1-beta.2 released (Linux support); 032 archived; retro P1/P2 parked as PR-32/PR-33; 9 cards reconciled"}
+{"ts": "2026-11-30T14:58:41Z", "action": "pointer", "text": "v0.3.1-beta.2 is out; next: maintainer decides whether beta.2 is Latest; first ritual on the Windows box checks the per-record anchor and rollups there"}
