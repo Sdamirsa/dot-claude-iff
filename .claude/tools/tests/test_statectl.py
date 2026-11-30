@@ -643,3 +643,39 @@ class TestDurableWriteOnWindows(FixtureCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestWritersPinLF(FixtureCase):
+    """Every text writer in _lib pins newline="\\n". Python's text mode otherwise translates
+    "\\n" to os.linesep, so on Windows each regenerated file came out CRLF and showed as
+    modified in git on the next Linux checkout. These tests simulate that translation on
+    any OS: an open() without an explicit newline is forced to CRLF, so a writer that
+    forgets the pin fails here on Linux too, not only on the Windows CI runner."""
+
+    @staticmethod
+    def _crlf_unless_pinned(real):
+        def opener(*args, **kwargs):
+            mode = args[1] if len(args) > 1 else kwargs.get("mode", "r")
+            if "b" not in mode and kwargs.get("newline") is None:
+                kwargs["newline"] = "\r\n"
+            return real(*args, **kwargs)
+        return opener
+
+    def test_atomic_write_text_writes_lf_bytes(self):
+        import os as os_mod
+        from unittest import mock
+        target = self.root / ".claude" / "state" / "lf.md"
+        with mock.patch.object(_lib.os, "fdopen", self._crlf_unless_pinned(os_mod.fdopen)):
+            _lib.atomic_write_text(target, "one\ntwo\n")
+        self.assertEqual(target.read_bytes(), b"one\ntwo\n")
+
+    def test_record_id_writes_lf_bytes(self):
+        import builtins
+        import os as os_mod
+        from unittest import mock
+        with mock.patch.object(_lib, "open", self._crlf_unless_pinned(builtins.open), create=True), \
+             mock.patch.object(_lib.os, "fdopen", self._crlf_unless_pinned(os_mod.fdopen)):
+            rid = _lib.record_id(create=True)
+        self.assertRegex(rid or "", r"^[0-9a-f]{12}$")
+        path = _lib.record_paths()["root"] / "record-id"
+        self.assertEqual(path.read_bytes(), (rid + "\n").encode())

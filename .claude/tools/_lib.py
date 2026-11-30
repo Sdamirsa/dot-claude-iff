@@ -377,7 +377,7 @@ def record_id(create: bool = False) -> str | None:
     # two racing writers end on ONE id.
     tmp = path.with_name(f".record-id.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
     try:
-        with open(tmp, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(uuid.uuid4().hex[:12] + "\n")
             fh.flush()
             os.fsync(fh.fileno())
@@ -391,7 +391,7 @@ def record_id(create: bool = False) -> str | None:
             except FileExistsError:
                 pass
             else:
-                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
                     fh.write(tmp.read_text(encoding="utf-8"))
                     fh.flush()
                     os.fsync(fh.fileno())
@@ -631,7 +631,11 @@ def atomic_write_text(path: Path, text: str, durable: bool = False) -> Path:
     fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
     tmp = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        # newline="\n": LF on every OS. Python's text mode translates "\n" to os.linesep, so on
+        # Windows every regenerated file came out CRLF and showed as modified in git on the
+        # next Linux checkout (seen on an adopter's Windows + Linux pair, 2026-11). Every
+        # text writer in this module pins LF; append_jsonl writes bytes and needs nothing.
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
             if durable:
                 fh.flush()
