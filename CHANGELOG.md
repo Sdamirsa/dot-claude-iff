@@ -11,9 +11,12 @@ this project's own release history structurally never reaches an adopting repo.
 
 ## Unreleased
 
-Linux support, tested on Ubuntu 26.04 (Python 3.14, bash 5.3), with Windows kept as it was:
-the suite already passed on Linux, so these are the bugs that only Claude Code's real runtime
-on Linux, and one repo moving between two machines, could show.
+## v0.3.1-beta.2 - 2026-11-30
+
+Beta cut from `dev`: Linux support, tested on Ubuntu 26.04 (Python 3.14, bash 5.3), with
+Windows kept as it was (CI runs both). The suite already passed on Linux, so these are the
+bugs that only Claude Code's real runtime on Linux, and one repo moving between two machines,
+could show.
 
 - Hooks committed without their exec bit are caught on every OS. Claude Code runs a hook by
   its path, and a hook that cannot start lets the tool call through, so a hook added from
@@ -47,6 +50,8 @@ on Linux, and one repo moving between two machines, could show.
 - `checkctl doctor` has a `sandbox` row: with Claude Code's sandbox on (Linux and macOS), a
   sandboxed command cannot write the record root beside the repo, and the row prints the
   `sandbox.filesystem.allowWrite` line that fixes it.
+- Files the system writes are LF on every OS. Python's text mode wrote CRLF on Windows, so
+  every regenerated file read as modified on the next Linux checkout of the same repo.
 - Windows: `obsctl seal` no longer crashes when a late event joins a day already sealed.
   Segments are sealed read-only, and Windows refuses to replace a read-only file (POSIX
   allows it); found by this round's tests on CI's windows-latest.

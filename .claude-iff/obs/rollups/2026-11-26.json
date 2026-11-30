@@ -1,0 +1,86 @@
+{
+  "date": "2026-11-26",
+  "generated_at": "2026-11-30T12:54:43Z",
+  "events": {
+    "total": 267,
+    "by_event": {
+      "SessionStart": 2,
+      "SubagentStart": 3,
+      "SubagentStop": 5,
+      "PermissionDenied": 1,
+      "PostToolUseFailure": 1,
+      "Stop": 2,
+      "llm.usage": 253
+    },
+    "errors": 2
+  },
+  "sessions": 1,
+  "tokens": {
+    "input": 508,
+    "output": 267984,
+    "cache_read": 59511817,
+    "cache_creation": 1013747,
+    "by_model": {
+      "claude-haiku-5-5": {
+        "input": 6,
+        "output": 2939,
+        "cache_read": 82912,
+        "cache_creation": 52269
+      },
+      "claude-opus-5-5": {
+        "input": 502,
+        "output": 265045,
+        "cache_read": 59428905,
+        "cache_creation": 961478
+      }
+    }
+  },
+  "cost": {
+    "usd": null,
+    "known": false,
+    "unknown_models": [
+      "claude-haiku-5-5",
+      "claude-opus-5-5"
+    ],
+    "unpriced_classes": [],
+    "billing": "subscription"
+  },
+  "records": {
+    "c11d2852ef8f": {
+      "events": {
+        "total": 267,
+        "by_event": {
+          "SessionStart": 2,
+          "SubagentStart": 3,
+          "SubagentStop": 5,
+          "PermissionDenied": 1,
+          "PostToolUseFailure": 1,
+          "Stop": 2,
+          "llm.usage": 253
+        },
+        "errors": 2
+      },
+      "sessions": 1,
+      "tokens": {
+        "input": 508,
+        "output": 267984,
+        "cache_read": 59511817,
+        "cache_creation": 1013747,
+        "by_model": {
+          "claude-haiku-5-5": {
+            "input": 6,
+            "output": 2939,
+            "cache_read": 82912,
+            "cache_creation": 52269
+          },
+          "claude-opus-5-5": {
+            "input": 502,
+            "output": 265045,
+            "cache_read": 59428905,
+            "cache_creation": 961478
+          }
+        }
+      }
+    }
+  }
+}

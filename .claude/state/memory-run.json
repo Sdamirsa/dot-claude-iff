@@ -1,18 +1,18 @@
 {
-  "run_id": "20261120T124722Z-dd3598",
-  "started": "2026-11-20T12:47:22Z",
-  "status": "done",
+  "run_id": "20261130T124809Z-3a81e2",
+  "started": "2026-11-30T12:48:09Z",
+  "status": "running",
   "phase": "publish",
-  "step": null,
+  "step": "obs_anchor",
   "phases": {
     "check": {
       "status": "WARN",
-      "ts": "2026-11-20T12:53:56Z",
+      "ts": "2026-11-30T12:49:32Z",
       "results": [
         {
           "name": "journal_parses",
           "status": "OK",
-          "message": "281 events parse",
+          "message": "294 events parse",
           "details": []
         },
         {
@@ -28,7 +28,7 @@
           "details": [
             "map_scan: inputs changed since the last run (POLISH will rebuild)",
             "map_compile: inputs changed since the last run (POLISH will rebuild)",
-            "code_graph_build: inputs changed since the last run (POLISH will rebuild)",
+            "code_graph_build: output missing: .claude/system-map/code-graph.json",
             "architecture_build: inputs changed since the last run (POLISH will rebuild)",
             "story_build: inputs changed since the last run (POLISH will rebuild)",
             "console_build: inputs changed since the last run (POLISH will rebuild)",
@@ -42,15 +42,19 @@
           "status": "WARN",
           "message": "mapctl lint says WARN",
           "details": [
-            "MAP LINT: 0 error(s), 8 warning(s)",
+            "MAP LINT: 0 error(s), 12 warning(s)",
             "  WARN   config.brainstorm: layer is null (unplaced)",
-            "  WARN   config.registry: auto.hash is stale (source changed since last scan; description may be stale)",
+            "  WARN   console.server: auto.hash is stale (source changed since last scan; description may be stale)",
             "  WARN   human.maintainer: layer is null (unplaced)",
             "  WARN   skill.adhd: layer is null (unplaced)",
-            "  WARN   skill.code-walk: auto.hash is stale (source changed since last scan; description may be stale)",
+            "  WARN   skill.adopt: auto.hash is stale (source changed since last scan; description may be stale)",
             "  WARN   skill.code-walk: layer is null (unplaced)",
+            "  WARN   tool._lib: auto.hash is stale (source changed since last scan; description may be stale)",
             "  WARN   tool._lib: layer is null (unplaced)",
-            "  WARN   tool.checkctl: auto.hash is stale (source changed since last scan; description may be stale)"
+            "  WARN   tool.checkctl: auto.hash is stale (source changed since last scan; description may be stale)",
+            "  WARN   tool.mapctl: auto.hash is stale (source changed since last scan; description may be stale)",
+            "  WARN   tool.obsctl: auto.hash is stale (source changed since last scan; description may be stale)",
+            "  WARN   tool.statectl: auto.hash is stale (source changed since last scan; description may be stale)"
           ]
         },
         {
@@ -74,15 +78,10 @@
         {
           "name": "record_size",
           "status": "OK",
-          "message": "record is 83.0 MB at ~/Documents/GIT/dot-claude-iff_claude_iff",
+          "message": "record is 68.0 KB at ~/Documents/GIT/dot-claude-iff_claude_iff",
           "details": [
-            "raw: 70.0 MB",
-            "graph: 11.1 MB",
-            "segments: 1.4 MB",
-            "sealed-raw: 317.2 KB",
-            "spool: 195.0 KB",
-            "cursors.json: 12.7 KB",
-            "console.pid: 5 B",
+            "spool: 68.0 KB",
+            "console.pid: 6 B",
             "console.log: 0 B"
           ]
         },
@@ -94,9 +93,12 @@
         },
         {
           "name": "task_reality",
-          "status": "OK",
-          "message": "0 active task(s), checkpoints match disk",
-          "details": []
+          "status": "WARN",
+          "message": "2 checkpoint(s) disagree with disk",
+          "details": [
+            "032-linux-support.md: checkpoint names this card; branch `dev` (local, which does not exist",
+            "032-linux-support.md: checkpoint names tracking origin/dev); `git stash@{0}` holds, which does not exist"
+          ]
         },
         {
           "name": "no_machine_paths",
@@ -107,7 +109,7 @@
         {
           "name": "gitignore_shadowing",
           "status": "OK",
-          "message": "249 shippable path(s), none shadowed",
+          "message": "250 shippable path(s), none shadowed",
           "details": []
         },
         {
@@ -144,7 +146,7 @@
     },
     "polish": {
       "status": "WARN",
-      "ts": "2026-11-20T12:54:38Z",
+      "ts": "2026-11-30T12:54:30Z",
       "results": [
         {
           "name": "map_scan",
@@ -166,7 +168,7 @@
         },
         {
           "name": "code_graph_build",
-          "status": "OK",
+          "status": "WARN",
           "message": "graphctl.py build",
           "details": []
         },
@@ -204,7 +206,7 @@
     },
     "publish": {
       "status": "OK",
-      "ts": "2026-11-20T12:54:44Z",
+      "ts": "2026-11-30T12:54:43Z",
       "results": [
         {
           "name": "polish_complete",
@@ -240,10 +242,9 @@
     }
   },
   "last_completed": "2026-11-20T13:01:31Z",
-  "updated": "2026-11-20T13:01:31Z",
+  "updated": "2026-11-30T12:54:43Z",
   "invoked_by": "user-ticket",
-  "ticket_ts": "2026-11-20T12:47:18Z",
+  "ticket_ts": "2026-11-30T12:48:06Z",
   "ticket_skill": "project-memory",
-  "ticket_session": "2873bff7-7583-47d4-955d-70e7e115e955",
-  "ticket_consumed": "2026-11-20T12:47:18Z"
+  "ticket_session": "86b232ac-b356-4c9d-afd0-1d577cd10b88"
 }

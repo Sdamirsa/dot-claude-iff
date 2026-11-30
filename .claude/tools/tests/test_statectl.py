@@ -641,9 +641,6 @@ class TestDurableWriteOnWindows(FixtureCase):
 
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
 
 class TestWritersPinLF(FixtureCase):
     """Every text writer in _lib pins newline="\\n". Python's text mode otherwise translates
@@ -679,3 +676,7 @@ class TestWritersPinLF(FixtureCase):
         self.assertRegex(rid or "", r"^[0-9a-f]{12}$")
         path = _lib.record_paths()["root"] / "record-id"
         self.assertEqual(path.read_bytes(), (rid + "\n").encode())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

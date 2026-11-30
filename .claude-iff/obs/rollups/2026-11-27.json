@@ -1,0 +1,67 @@
+{
+  "date": "2026-11-27",
+  "generated_at": "2026-11-30T12:54:43Z",
+  "events": {
+    "total": 34,
+    "by_event": {
+      "PostToolUseFailure": 2,
+      "Stop": 1,
+      "SubagentStop": 1,
+      "llm.usage": 30
+    },
+    "errors": 2
+  },
+  "sessions": 1,
+  "tokens": {
+    "input": 62,
+    "output": 23684,
+    "cache_read": 2893445,
+    "cache_creation": 173129,
+    "by_model": {
+      "claude-opus-5-5": {
+        "input": 62,
+        "output": 23684,
+        "cache_read": 2893445,
+        "cache_creation": 173129
+      }
+    }
+  },
+  "cost": {
+    "usd": null,
+    "known": false,
+    "unknown_models": [
+      "claude-opus-5-5"
+    ],
+    "unpriced_classes": [],
+    "billing": "subscription"
+  },
+  "records": {
+    "c11d2852ef8f": {
+      "events": {
+        "total": 34,
+        "by_event": {
+          "PostToolUseFailure": 2,
+          "Stop": 1,
+          "SubagentStop": 1,
+          "llm.usage": 30
+        },
+        "errors": 2
+      },
+      "sessions": 1,
+      "tokens": {
+        "input": 62,
+        "output": 23684,
+        "cache_read": 2893445,
+        "cache_creation": 173129,
+        "by_model": {
+          "claude-opus-5-5": {
+            "input": 62,
+            "output": 23684,
+            "cache_read": 2893445,
+            "cache_creation": 173129
+          }
+        }
+      }
+    }
+  }
+}

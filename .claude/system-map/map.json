@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "generated_at": "2026-11-20T12:54:37Z",
+  "generated_at": "2026-11-30T12:54:34Z",
   "project": "dot-claude-iff",
   "layers": {
     "spines": [
@@ -440,7 +440,7 @@
       "description": "fableous-orchestrated runtime, per machine and gitignored: when each sub-agent began (the builder stop check's 'since'), the lead's code edits since the last dispatch (the delegation nudge), and when the periodic progress report last went to the lead (both organised modes). Written by the hooks only.",
       "glyphs": [],
       "flows": [],
-      "exists": true
+      "exists": false
     },
     {
       "id": "store.proposals",

@@ -249,37 +249,68 @@ flowchart LR
     file_consolectl_py["consolectl.py"]
     file_ctxmap_py["ctxmap.py"]
     file_distctl_py["distctl.py"]
+    file_graphctl_py["graphctl.py"]
     file_mapctl_py["mapctl.py"]
     file_obsctl_py["obsctl.py"]
     file_progress_py["progress.py"]
     file_statectl_py["statectl.py"]
     file_sysmon_py["sysmon.py"]
   end
-  file_checkctl_py -.->|calls x106| file_lib_py
+  file_checkctl_py -.->|calls x2| file_ctxmap_py
+  file_checkctl_py -->|imports| file_ctxmap_py
+  file_checkctl_py -.->|calls x115| file_lib_py
   file_checkctl_py -->|imports| file_lib_py
   file_checkctl_py -.->|calls| file_mapctl_py
   file_checkctl_py -->|imports| file_mapctl_py
-  file_consolectl_py -.->|calls x53| file_lib_py
+  file_checkctl_py -.->|calls| file_statectl_py
+  file_checkctl_py -->|imports| file_statectl_py
+  file_consolectl_py -.->|calls| file_ctxmap_py
+  file_consolectl_py -->|imports| file_ctxmap_py
+  file_consolectl_py -.->|calls x62| file_lib_py
   file_consolectl_py -->|imports| file_lib_py
+  file_consolectl_py -.->|calls| file_obsctl_py
+  file_consolectl_py -->|imports| file_obsctl_py
+  file_consolectl_py -.->|calls x2| file_progress_py
+  file_consolectl_py -->|imports| file_progress_py
   file_ctxmap_py -.->|calls x5| file_lib_py
   file_ctxmap_py -->|imports| file_lib_py
+  file_distctl_py -.->|calls x3| file_checkctl_py
+  file_distctl_py -->|imports| file_checkctl_py
   file_distctl_py -.->|calls x19| file_lib_py
   file_distctl_py -->|imports| file_lib_py
-  file_mapctl_py -.->|calls x5| file_ctxmap_py
+  file_graphctl_py -.->|calls| file_ctxmap_py
+  file_graphctl_py -->|imports| file_ctxmap_py
+  file_graphctl_py -.->|calls x17| file_lib_py
+  file_graphctl_py -->|imports| file_lib_py
+  file_lib_py -.->|calls x2| file_progress_py
+  file_lib_py -->|imports| file_progress_py
+  file_mapctl_py -.->|calls x4| file_ctxmap_py
   file_mapctl_py -->|imports| file_ctxmap_py
-  file_mapctl_py -.->|calls x32| file_lib_py
+  file_mapctl_py -.->|calls| file_graphctl_py
+  file_mapctl_py -->|imports| file_graphctl_py
+  file_mapctl_py -.->|calls x59| file_lib_py
   file_mapctl_py -->|imports| file_lib_py
-  file_obsctl_py -.->|calls x75| file_lib_py
+  file_obsctl_py -->|imports| file_checkctl_py
+  file_obsctl_py -.->|calls x80| file_lib_py
   file_obsctl_py -->|imports| file_lib_py
+  file_progress_py -.->|calls x3| file_checkctl_py
+  file_progress_py -->|imports| file_checkctl_py
   file_progress_py -.->|calls x14| file_lib_py
   file_progress_py -->|imports| file_lib_py
-  file_statectl_py -.->|calls x113| file_lib_py
+  file_progress_py -.->|calls x2| file_statectl_py
+  file_progress_py -->|imports| file_statectl_py
+  file_statectl_py -.->|calls x7| file_checkctl_py
+  file_statectl_py -->|imports| file_checkctl_py
+  file_statectl_py -.->|calls x116| file_lib_py
   file_statectl_py -->|imports| file_lib_py
+  file_statectl_py -.->|calls x4| file_progress_py
+  file_statectl_py -->|imports| file_progress_py
   click file_lib_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/_lib.py"
   click file_checkctl_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/checkctl.py"
   click file_consolectl_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/consolectl.py"
   click file_ctxmap_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/ctxmap.py"
   click file_distctl_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/distctl.py"
+  click file_graphctl_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/graphctl.py"
   click file_mapctl_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/mapctl.py"
   click file_obsctl_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/obsctl.py"
   click file_progress_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/progress.py"
@@ -287,4 +318,4 @@ flowchart LR
   click file_sysmon_py "https://github.com/Sdamirsa/dot-claude-iff/blob/dev/.claude/tools/sysmon.py"
 ```
 
-- **.claude/tools**: 10 file(s) in .claude/tools
+- **.claude/tools**: 11 file(s) in .claude/tools

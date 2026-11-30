@@ -1,9 +1,9 @@
 {
   "v": 1,
-  "generated_at": "2026-11-20T12:54:37Z",
+  "generated_at": "2026-11-30T12:54:29Z",
   "clock": {
     "wall_min": "2026-08-25",
-    "wall_max": "2026-11-10",
+    "wall_max": "2026-11-20",
     "tokens_max": 202669
   },
   "points": [
@@ -135,6 +135,27 @@
     },
     {
       "date": "2026-11-10",
+      "t_tokens_cum": 202669,
+      "operations": {
+        "events": 0,
+        "errors": 0,
+        "sessions": 0,
+        "tokens_out": 0,
+        "cost_usd": 0.0
+      },
+      "anatomy": {
+        "agents": 5,
+        "skills": 5,
+        "hooks": 8,
+        "tools": 10,
+        "cards": 74,
+        "components": 102
+      },
+      "data": {},
+      "analysis": {}
+    },
+    {
+      "date": "2026-11-20",
       "t_tokens_cum": 202669,
       "operations": {
         "events": 0,
@@ -393,6 +414,13 @@
       "kind": "decision",
       "text": "Interactive anatomy map: a registered home-only generator (mapctl anatomy -> docs/anatomy.html), embedded in the landing page by iframe, three-level cascade, file links through the existing GitHub blob helper",
       "ref": ""
+    },
+    {
+      "date": "2026-11-26",
+      "t_tokens_cum": 202669,
+      "kind": "milestone",
+      "text": "v0.3.1-beta.2: Linux support (Ubuntu 26) without breaking Windows; two machines share one repo",
+      "ref": "M-0.3.1-beta.2"
     }
   ]
 }

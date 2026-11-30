@@ -1,8 +1,9 @@
 {
-  "generated_at": "2026-11-20T12:54:44Z",
-  "last_sealed_date": "2026-11-10",
-  "segment": "2026-11-10.jsonl",
-  "sha256": "419e2dd56034537b3201b25ce1b0fb5712c23db1bc19f4489fb3914ab998b4da",
+  "generated_at": "2026-11-30T12:54:43Z",
+  "last_sealed_date": "2026-11-27",
+  "segment": "2026-11-27.jsonl",
+  "sha256": "6d097933094d9d014048ff02624e74cf947232f4a407b1b30c058942e0b61ae3",
+  "record": "c11d2852ef8f",
   "chain": [
     {
       "date": "2026-08-26",
@@ -83,6 +84,18 @@
       "date": "2026-11-10",
       "sha256": "419e2dd56034537b3201b25ce1b0fb5712c23db1bc19f4489fb3914ab998b4da",
       "events": 267
+    },
+    {
+      "date": "2026-11-26",
+      "sha256": "38894dc8cdcafa3fe4068402e0bf198f427bdf02b532b0929f36524e8e96ae81",
+      "events": 267,
+      "record": "c11d2852ef8f"
+    },
+    {
+      "date": "2026-11-27",
+      "sha256": "6d097933094d9d014048ff02624e74cf947232f4a407b1b30c058942e0b61ae3",
+      "events": 34,
+      "record": "c11d2852ef8f"
     }
   ]
 }

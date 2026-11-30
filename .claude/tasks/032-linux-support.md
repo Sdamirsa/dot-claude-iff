@@ -111,12 +111,12 @@ Simulated the next ritual's PUBLISH on copies of the real anchor and record on t
 
 ## Checkpoint
 
-- **Last completed:** rounds 1-4; dev 62e7030 green on CI (ubuntu + windows) (2026-11-26)
-- **Next action:** the user types `/project-memory` and asks for release v0.3.1-beta.2
+- **Last completed:** rounds 1-4; cleanup e8fbb77 (code-walk UPSTREAM.md removed, private repo
+  names scrubbed, superseded beta handoff doc removed) green on CI, run 46000536020
+- **Next action:** the release, in progress in the ritual the user opened 2026-11-30
   (registry system_version, CITATION.cff, pin the Unreleased section, zips, tag, watch release.yml)
-- **State files:** this card; branch `dev` (local, tracking origin/dev); `git stash@{0}` holds
-  the pointer event first written on main (re-set on dev, safe to drop)
-- **Updated:** 2026-11-26
+- **State files:** this card; dev at e8fbb77, equal to origin/dev; no stash
+- **Updated:** 2026-11-30
 
 ## NEEDS-HUMAN
 

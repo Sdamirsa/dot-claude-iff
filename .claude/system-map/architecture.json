@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "generated_at": "2026-11-20T12:54:37Z",
+  "generated_at": "2026-11-30T12:54:29Z",
   "project": "dot-claude-iff",
   "scopes": [
     {
@@ -1171,7 +1171,7 @@
         {
           "id": "dir.root",
           "title": ".claude/tools",
-          "blurb": "10 file(s) in .claude/tools"
+          "blurb": "11 file(s) in .claude/tools"
         }
       ],
       "nodes": [
@@ -1208,6 +1208,13 @@
           "group": "dir.root",
           "label": "distctl.py",
           "path": ".claude/tools/distctl.py",
+          "kind": "file"
+        },
+        {
+          "id": "file.graphctl_py",
+          "group": "dir.root",
+          "label": "graphctl.py",
+          "path": ".claude/tools/graphctl.py",
           "kind": "file"
         },
         {
@@ -1249,10 +1256,24 @@
       "edges": [
         {
           "from": "file.checkctl_py",
+          "to": "file.ctxmap_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 2
+        },
+        {
+          "from": "file.checkctl_py",
+          "to": "file.ctxmap_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.checkctl_py",
           "to": "file.lib_py",
           "label": "calls",
           "style": "dashed",
-          "weight": 106
+          "weight": 115
         },
         {
           "from": "file.checkctl_py",
@@ -1276,15 +1297,71 @@
           "weight": 1
         },
         {
-          "from": "file.consolectl_py",
-          "to": "file.lib_py",
+          "from": "file.checkctl_py",
+          "to": "file.statectl_py",
           "label": "calls",
           "style": "dashed",
-          "weight": 53
+          "weight": 1
+        },
+        {
+          "from": "file.checkctl_py",
+          "to": "file.statectl_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.consolectl_py",
+          "to": "file.ctxmap_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 1
+        },
+        {
+          "from": "file.consolectl_py",
+          "to": "file.ctxmap_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
         },
         {
           "from": "file.consolectl_py",
           "to": "file.lib_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 62
+        },
+        {
+          "from": "file.consolectl_py",
+          "to": "file.lib_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.consolectl_py",
+          "to": "file.obsctl_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 1
+        },
+        {
+          "from": "file.consolectl_py",
+          "to": "file.obsctl_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.consolectl_py",
+          "to": "file.progress_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 2
+        },
+        {
+          "from": "file.consolectl_py",
+          "to": "file.progress_py",
           "label": "imports",
           "style": "solid",
           "weight": 1
@@ -1299,6 +1376,20 @@
         {
           "from": "file.ctxmap_py",
           "to": "file.lib_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.distctl_py",
+          "to": "file.checkctl_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 3
+        },
+        {
+          "from": "file.distctl_py",
+          "to": "file.checkctl_py",
           "label": "imports",
           "style": "solid",
           "weight": 1
@@ -1318,11 +1409,53 @@
           "weight": 1
         },
         {
+          "from": "file.graphctl_py",
+          "to": "file.ctxmap_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 1
+        },
+        {
+          "from": "file.graphctl_py",
+          "to": "file.ctxmap_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.graphctl_py",
+          "to": "file.lib_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 17
+        },
+        {
+          "from": "file.graphctl_py",
+          "to": "file.lib_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.lib_py",
+          "to": "file.progress_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 2
+        },
+        {
+          "from": "file.lib_py",
+          "to": "file.progress_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
           "from": "file.mapctl_py",
           "to": "file.ctxmap_py",
           "label": "calls",
           "style": "dashed",
-          "weight": 5
+          "weight": 4
         },
         {
           "from": "file.mapctl_py",
@@ -1333,10 +1466,24 @@
         },
         {
           "from": "file.mapctl_py",
+          "to": "file.graphctl_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 1
+        },
+        {
+          "from": "file.mapctl_py",
+          "to": "file.graphctl_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.mapctl_py",
           "to": "file.lib_py",
           "label": "calls",
           "style": "dashed",
-          "weight": 32
+          "weight": 59
         },
         {
           "from": "file.mapctl_py",
@@ -1347,14 +1494,35 @@
         },
         {
           "from": "file.obsctl_py",
-          "to": "file.lib_py",
-          "label": "calls",
-          "style": "dashed",
-          "weight": 75
+          "to": "file.checkctl_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
         },
         {
           "from": "file.obsctl_py",
           "to": "file.lib_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 80
+        },
+        {
+          "from": "file.obsctl_py",
+          "to": "file.lib_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.progress_py",
+          "to": "file.checkctl_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 3
+        },
+        {
+          "from": "file.progress_py",
+          "to": "file.checkctl_py",
           "label": "imports",
           "style": "solid",
           "weight": 1
@@ -1374,11 +1542,39 @@
           "weight": 1
         },
         {
+          "from": "file.progress_py",
+          "to": "file.statectl_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 2
+        },
+        {
+          "from": "file.progress_py",
+          "to": "file.statectl_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
+          "from": "file.statectl_py",
+          "to": "file.checkctl_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 7
+        },
+        {
+          "from": "file.statectl_py",
+          "to": "file.checkctl_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
+        },
+        {
           "from": "file.statectl_py",
           "to": "file.lib_py",
           "label": "calls",
           "style": "dashed",
-          "weight": 113
+          "weight": 116
         },
         {
           "from": "file.statectl_py",
@@ -1386,11 +1582,25 @@
           "label": "imports",
           "style": "solid",
           "weight": 1
+        },
+        {
+          "from": "file.statectl_py",
+          "to": "file.progress_py",
+          "label": "calls",
+          "style": "dashed",
+          "weight": 4
+        },
+        {
+          "from": "file.statectl_py",
+          "to": "file.progress_py",
+          "label": "imports",
+          "style": "solid",
+          "weight": 1
         }
       ],
       "stats": {
-        "nodes": 10,
-        "edges": 20,
+        "nodes": 11,
+        "edges": 49,
         "folded": 0
       }
     }
