@@ -15,8 +15,8 @@ own id, and the anchor and the daily rollups merge per record instead of overwri
 
 ## Next steps
 
-1. Latest still points at beta.1: release.yml publishes betas with `--latest=false`. Marking
-   beta.2 latest is the maintainer's call (`gh release edit v0.3.1-beta.2 --latest`, PR-30).
+1. Done 2026-11-30: beta.2 is Latest (`--prerelease=false --latest`, by hand, PR-30) and `main`
+   sits on its tag (CI and Pages green on main), so the site and README show beta.2.
 2. First ritual on the Windows box: expect the old rollup files to be rewritten with real
    numbers, and `obsctl selftest` to report the Linux entries as sealed elsewhere, not FAIL.
 3. Write the first real walk: `python3 .claude/skills/code-walk/walk.py note v0.3.1-beta.2
